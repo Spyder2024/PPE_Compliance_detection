@@ -5,3 +5,6 @@ uvicorn
 streamlit
 langgraph
 langchain-community
+streamlit-webrtc
+Pillow
+av

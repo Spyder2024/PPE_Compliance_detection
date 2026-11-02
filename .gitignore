@@ -26,6 +26,7 @@ venv/
 venv*/
 .venv/
 ENV/
+venv_cuda/
 
 # Ultralytics / YOLO runs & cache
 runs/
