@@ -1,0 +1,76 @@
+services:
+  mediamtx:
+    image: bluenviron/mediamtx:latest
+    container_name: ppe_mediamtx
+    ports:
+      - "8554:8554"
+      - "8888:8888"
+    volumes:
+      - ./mediamtx.yml:/mediamtx.yml:ro
+    networks:
+      - ppe_net
+    restart: unless-stopped
+
+  safety-api:
+    build:
+      context: ./backend
+      dockerfile: Dockerfile
+    container_name: ppe_safety_api
+    env_file:
+      - ../.env
+    environment:
+      - DB_PATH=/app/storage/db/ppe_compliance.db
+      - EVIDENCE_DIR=/app/storage/evidence
+      - CAMERAS_CONFIG=/app/configs/cameras.yaml
+    ports:
+      - "8000:8000"
+    volumes:
+      - ./storage:/app/storage
+      - ./configs:/app/configs:ro
+    extra_hosts:
+      - "host.docker.internal:host-gateway"
+    networks:
+      - ppe_net
+    restart: unless-stopped
+
+  edge-worker:
+    build:
+      context: ./edge_worker
+      dockerfile: Dockerfile
+    container_name: ppe_edge_worker
+    env_file:
+      - ../.env
+    environment:
+      - CAMERAS_CONFIG=/app/configs/cameras.yaml
+      - SAFETY_API_URL=http://safety-api:8000
+      - EVIDENCE_DIR=/app/storage/evidence
+      - MODEL_WEIGHTS=/app/weights/universal_best.pt
+    volumes:
+      - ./configs:/app/configs:ro
+      - ./storage/evidence:/app/storage/evidence
+      - ../02_model_training/weights:/app/weights:ro
+    depends_on:
+      - mediamtx
+      - safety-api
+    networks:
+      - ppe_net
+    restart: unless-stopped
+
+  dashboard:
+    build:
+      context: ./frontend
+      dockerfile: Dockerfile
+    container_name: ppe_dashboard
+    environment:
+      - SAFETY_API_URL=http://safety-api:8000
+    ports:
+      - "8501:8501"
+    depends_on:
+      - safety-api
+    networks:
+      - ppe_net
+    restart: unless-stopped
+
+networks:
+  ppe_net:
+    driver: bridge

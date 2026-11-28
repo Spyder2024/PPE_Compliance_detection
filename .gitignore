@@ -1,50 +1,62 @@
-# Python
+# Legacy Archive
+_legacy_archive/
+
+# Local Environment & Secrets
+.env
+.env.*
+!.env.example
+
+# Virtual Environments
+.venv/
+venv/
+venv*/
+venv_cuda/
+ENV/
+
+# Python Cache & Build Artifacts
 __pycache__/
 *.py[cod]
 *$py.class
 *.so
 .Python
-env/
 build/
-develop-eggs/
 dist/
-downloads/
-eggs/
-.eggs/
-lib/
-lib64/
-parts/
-sdist/
-var/
-wheels/
 *.egg-info/
-.installed.cfg
-*.egg
+.pytest_cache/
 
-# Virtual Environments
-venv/
-venv*/
-.venv/
-ENV/
-venv_cuda/
-
-# Ultralytics / YOLO runs & cache
-runs/
-*.pt
+# Datasets (Large Raw & Merged Artifacts)
+01_dataset/raw/
+01_dataset/merged/
+01_dataset/ood_benchmark/*
+!01_dataset/ood_benchmark/.gitkeep
+01_dataset/college_lab/*
+!01_dataset/college_lab/.gitkeep
 *.cache
 
-# Database & Data volumes
+# Model Weights & Exported Engines
+*.pt
+*.pth
+*.onnx
+*.engine
+*.trt
+runs/
+
+# Deployment Runtime Storage
+03_deployment/storage/db/*
+!03_deployment/storage/db/.gitkeep
+03_deployment/storage/evidence/*
+!03_deployment/storage/evidence/.gitkeep
+!03_deployment/storage/evidence/cleanup_retention.py
 *.db
+*.db-wal
+*.db-shm
 *.sqlite
 *.sqlite3
-data/
 
-# IDE / Editor
+# IDE & OS
 .vscode/
 .idea/
 *.swp
 *.swo
-
-# OS
 .DS_Store
 Thumbs.db

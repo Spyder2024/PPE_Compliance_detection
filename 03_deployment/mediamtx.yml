@@ -1,0 +1,16 @@
+# MediaMTX RTSP Broker Configuration
+# Publish live IP camera or FFmpeg demo video loop to: rtsp://localhost:8554/lab_cam_01
+# Example demo loop:
+#   ffmpeg -re -stream_loop -1 -i demo.mp4 -c copy -f rtsp rtsp://localhost:8554/lab_cam_01
+
+logLevel: info
+rtspAddress: :8554
+hlsAddress: :8888
+
+paths:
+  lab_cam_01:
+    source: publisher
+  welding_bay_02:
+    source: publisher
+  all_others:
+    source: publisher

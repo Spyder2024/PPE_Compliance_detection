@@ -1,0 +1,105 @@
+# Canonical Manufacturing Lab PPE Class Taxonomy & Per-Dataset Remapping
+# Used by 01_dataset/scripts/merge_and_remap.py
+
+canonical_classes:
+  0: person
+  1: head
+  2: face
+  3: helmet
+  4: safety_glasses
+  5: face_mask
+  6: gloves
+  7: safety_vest
+  8: lab_coat
+  9: safety_shoes
+  10: ear_muffs
+  11: hands
+  12: foot
+
+# Split ratios when a source dataset does not have an explicit test split
+split_ratios:
+  train: 0.80
+  val: 0.10
+  test: 0.10
+
+seed: 42
+
+# Per-dataset mapping: original_class_name -> canonical_class_name (or null to drop)
+datasets:
+  sh17:
+    annotated_canonical_classes:
+      - person
+      - head
+      - face
+      - helmet
+      - safety_glasses
+      - face_mask
+      - gloves
+      - safety_vest
+      - lab_coat
+      - safety_shoes
+      - ear_muffs
+      - hands
+      - foot
+    remap:
+      person: person
+      ear: null
+      ear-mufs: ear_muffs
+      face: face
+      face-guard: safety_glasses
+      face-mask: face_mask
+      foot: foot
+      tool: null
+      glasses: safety_glasses
+      gloves: gloves
+      helmet: helmet
+      hands: hands
+      head: head
+      medical-suit: lab_coat
+      shoes: safety_shoes
+      safety-suit: lab_coat
+      safety-vest: safety_vest
+
+  ppe_by_laboratory:
+    annotated_canonical_classes:
+      - person
+      - safety_glasses
+      - face_mask
+      - gloves
+      - lab_coat
+    remap:
+      Safety_Glasses: safety_glasses
+      face_mask: face_mask
+      gloves: gloves
+      goggles: safety_glasses
+      lab_coat: lab_coat
+      person: person
+
+  ppe_detection_ua:
+    annotated_canonical_classes:
+      - helmet
+      - gloves
+      - safety_vest
+      - lab_coat
+    remap:
+      Apron: lab_coat
+      Gloves: gloves
+      Helmet: helmet
+      No Apron: null
+      No Glasses: null
+      No Gloves: null
+      No Helmet: null
+      No Mask: null
+      Saftey Vest: safety_vest
+      Sunglasses: null
+
+  ppe_welding:
+    annotated_canonical_classes:
+      - person
+      - helmet
+      - gloves
+    remap:
+      gloves: gloves
+      person: person
+      welding: null
+      welding-helmet: helmet

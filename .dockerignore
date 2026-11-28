@@ -1,0 +1,19 @@
+# Legacy & Local Dev
+_legacy_archive/
+.git/
+.gitignore
+.env
+.venv/
+venv/
+venv_cuda/
+__pycache__/
+*.py[cod]
+.vscode/
+.idea/
+
+# Non-Runtime Monorepo Parts
+01_dataset/
+02_model_training/
+
+# Runtime Storage (mounted as volumes)
+03_deployment/storage/

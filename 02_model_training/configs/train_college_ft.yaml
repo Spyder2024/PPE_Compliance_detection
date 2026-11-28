@@ -1,0 +1,29 @@
+# Model 2: Campus Manufacturing Lab Domain Adaptation (Backbone Freezing)
+model: 02_model_training/weights/universal_best.pt
+data: 01_dataset/college_lab/data.yaml
+output_weight_name: college_best.pt
+
+# Backbone Freeze & Fine-Tuning Schedule
+freeze: 10
+epochs: 40
+patience: 10
+lr0: 0.001
+lrf: 0.01
+warmup_epochs: 2.0
+cos_lr: true
+
+# Hardware & Memory Tuning (RTX 3050 6GB)
+device: 0
+imgsz: 640
+batch: 8
+workers: 2
+amp: true
+cache: false
+seed: 42
+deterministic: true
+
+# Logging
+project: 02_model_training/reports/runs
+name: college_lab_ft
+plots: true
+save: true
