@@ -1,22 +1,21 @@
 # Canonical Manufacturing Lab PPE Class Taxonomy & Per-Dataset Remapping
-# Used by 01_dataset/scripts/merge_and_remap.py
+# Verified against Phase 2A audit_report.json (01_dataset/raw/audit_report.json)
 
 canonical_classes:
   0: person
   1: head
   2: face
-  3: helmet
-  4: safety_glasses
-  5: face_mask
+  3: hands
+  4: foot
+  5: safety_glasses
   6: gloves
-  7: safety_vest
-  8: lab_coat
-  9: safety_shoes
-  10: ear_muffs
-  11: hands
-  12: foot
+  7: safety_shoes
+  8: apron_coat
+  9: helmet
+  10: earmuffs
+  11: no_apron
 
-# Split ratios when a source dataset does not have an explicit test split
+# Deterministic stratified split ratios (by source dataset)
 split_ratios:
   train: 0.80
   val: 0.10
@@ -24,82 +23,93 @@ split_ratios:
 
 seed: 42
 
-# Per-dataset mapping: original_class_name -> canonical_class_name (or null to drop)
+# Per-dataset configuration (remap keys matched case-insensitively)
 datasets:
   sh17:
+    prefix: sh17
+    max_images: null
     annotated_canonical_classes:
       - person
       - head
       - face
-      - helmet
-      - safety_glasses
-      - face_mask
-      - gloves
-      - safety_vest
-      - lab_coat
-      - safety_shoes
-      - ear_muffs
       - hands
       - foot
+      - safety_glasses
+      - gloves
+      - safety_shoes
+      - apron_coat
+      - helmet
+      - earmuffs
     remap:
       person: person
-      ear: null
-      ear-mufs: ear_muffs
-      face: face
-      face-guard: safety_glasses
-      face-mask: face_mask
-      foot: foot
-      tool: null
-      glasses: safety_glasses
-      gloves: gloves
-      helmet: helmet
-      hands: hands
       head: head
-      medical-suit: lab_coat
+      face: face
+      hands: hands
+      foot: foot
+      glasses: safety_glasses
+      face-guard: safety_glasses
+      gloves: gloves
       shoes: safety_shoes
-      safety-suit: lab_coat
-      safety-vest: safety_vest
+      safety-suit: apron_coat
+      helmet: helmet
+      ear-mufs: earmuffs
+      # Dropped classes
+      ear: null
+      tool: null
+      medical-suit: null
+      face-mask: null
+      safety-vest: null
 
   ppe_by_laboratory:
+    prefix: lab
+    max_images: null
     annotated_canonical_classes:
       - person
       - safety_glasses
-      - face_mask
       - gloves
-      - lab_coat
+      - apron_coat
     remap:
-      Safety_Glasses: safety_glasses
-      face_mask: face_mask
-      gloves: gloves
-      goggles: safety_glasses
-      lab_coat: lab_coat
       person: person
+      Safety_Glasses: safety_glasses
+      goggles: safety_glasses
+      gloves: gloves
+      lab_coat: apron_coat
+      # Dropped classes
+      face_mask: null
 
   ppe_detection_ua:
+    prefix: ua
+    max_images: null
     annotated_canonical_classes:
-      - helmet
       - gloves
-      - safety_vest
-      - lab_coat
+      - apron_coat
+      - helmet
+      - no_apron
     remap:
-      Apron: lab_coat
       Gloves: gloves
+      Apron: apron_coat
       Helmet: helmet
-      No Apron: null
-      No Glasses: null
-      No Gloves: null
+      No Apron: no_apron
+      # Dropped classes
       No Helmet: null
+      No Gloves: null
+      No Glasses: null
       No Mask: null
-      Saftey Vest: safety_vest
+      Saftey Vest: null
       Sunglasses: null
 
   ppe_welding:
+    prefix: weld
+    max_images: 2200
     annotated_canonical_classes:
       - person
-      - helmet
       - gloves
+      - helmet
     remap:
-      gloves: gloves
       person: person
-      welding: null
+      gloves: gloves
       welding-helmet: helmet
+      welding-shose: safety_shoes
+      apron: apron_coat
+      # Dropped classes
+      welding: null

@@ -40,6 +40,9 @@ dist/
 *.engine
 *.trt
 runs/
+02_model_training/reports/runs/
+02_model_training/reports/teacher_runs/
+02_model_training/reports/eval_runs/
 
 # Deployment Runtime Storage
 03_deployment/storage/db/*
