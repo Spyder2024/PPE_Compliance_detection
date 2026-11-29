@@ -40,6 +40,8 @@ dist/
 *.engine
 *.trt
 runs/
+02_model_training/runs/
+02_model_training/logs/
 02_model_training/reports/runs/
 02_model_training/reports/teacher_runs/
 02_model_training/reports/eval_runs/
@@ -50,6 +52,7 @@ runs/
 03_deployment/storage/evidence/*
 !03_deployment/storage/evidence/.gitkeep
 !03_deployment/storage/evidence/cleanup_retention.py
+03_deployment/storage/*.jsonl
 *.db
 *.db-wal
 *.db-shm

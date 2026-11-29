@@ -22,7 +22,7 @@ from fastapi.responses import StreamingResponse
 
 from .compliance_rules import ComplianceRuleEngine, ConfirmedViolation
 from .privacy_blur import anonymize_frame
-from .rtsp_reader import RTSPStreamReader
+from .rtsp_reader import RTSPStreamReader, redact_stream_url
 from .tracker_engine import Detection, PPETrackerEngine
 
 logging.basicConfig(level=logging.INFO, format="%(asctime)s [%(levelname)s] %(name)s: %(message)s")
@@ -34,18 +34,42 @@ DEFAULT_EVIDENCE_DIR = DEPLOYMENT_ROOT / "storage" / "evidence"
 DEFAULT_RETRY_QUEUE = DEPLOYMENT_ROOT / "storage" / "retry_queue.jsonl"
 
 
-class DiskRetryQueue:
-    """Durable JSONL retry queue on disk for transient safety-api outages."""
+def _auth_headers() -> dict[str, str]:
+    api_key = os.environ.get("INTERNAL_API_KEY", "").strip()
+    return {"X-API-Key": api_key} if api_key else {}
 
-    def __init__(self, queue_path: Path) -> None:
+
+class DiskRetryQueue:
+    """Bounded durable JSONL retry queue on disk for transient safety-api outages."""
+
+    def __init__(
+        self,
+        queue_path: Path,
+        max_entries: int = 1000,
+        max_bytes: int = 2 * 1024 * 1024,
+    ) -> None:
         self.queue_path = queue_path
+        self.max_entries = max(1, int(max_entries))
+        self.max_bytes = max(1024, int(max_bytes))
         self.queue_path.parent.mkdir(parents=True, exist_ok=True)
         self._lock = threading.Lock()
 
     def enqueue(self, payload: dict[str, Any]) -> None:
+        encoded = json.dumps(payload)
         with self._lock:
-            with self.queue_path.open("a", encoding="utf-8") as f:
-                f.write(json.dumps(payload) + "\n")
+            existing = (
+                [ln for ln in self.queue_path.read_text(encoding="utf-8").splitlines() if ln.strip()]
+                if self.queue_path.is_file()
+                else []
+            )
+            existing.append(encoded)
+            # Enforce drop-oldest entry cap
+            if len(existing) > self.max_entries:
+                existing = existing[-self.max_entries :]
+            # Enforce drop-oldest byte cap
+            while len(existing) > 1 and (sum(len(ln) + 1 for ln in existing) > self.max_bytes):
+                existing.pop(0)
+            self.queue_path.write_text("\n".join(existing) + "\n", encoding="utf-8")
 
     def pending_count(self) -> int:
         if not self.queue_path.is_file():
@@ -64,11 +88,12 @@ class DiskRetryQueue:
         remaining: list[str] = []
         flushed = 0
         endpoint = f"{api_url.rstrip('/')}/api/events"
+        headers = _auth_headers()
 
         for idx, line in enumerate(lines):
             try:
                 payload = json.loads(line)
-                resp = await client.post(endpoint, json=payload, timeout=5.0)
+                resp = await client.post(endpoint, json=payload, headers=headers, timeout=5.0)
                 resp.raise_for_status()
                 flushed += 1
             except Exception:
@@ -175,7 +200,9 @@ async def _emit_or_queue(
     retry_queue: DiskRetryQueue,
 ) -> None:
     try:
-        resp = await client.post(f"{api_url.rstrip('/')}/api/events", json=payload, timeout=5.0)
+        resp = await client.post(
+            f"{api_url.rstrip('/')}/api/events", json=payload, headers=_auth_headers(), timeout=5.0
+        )
         resp.raise_for_status()
         await retry_queue.flush(client, api_url)
     except Exception as exc:
@@ -183,15 +210,26 @@ async def _emit_or_queue(
         retry_queue.enqueue(payload)
 
 
+def _safe_token(value: str) -> str:
+    return "".join(ch if (ch.isalnum() or ch in ("_", "-")) else "_" for ch in value)[:48] or "item"
+
+
 def _save_anonymized_evidence(
     blurred_frame: np.ndarray,
     evidence_dir: Path,
     violation: ConfirmedViolation,
 ) -> str:
-    evidence_dir.mkdir(parents=True, exist_ok=True)
+    evidence_root = evidence_dir.resolve()
+    evidence_root.mkdir(parents=True, exist_ok=True)
     stamp = datetime.now(timezone.utc).strftime("%Y%m%dT%H%M%S%fZ")
-    filename = f"{violation.camera_id}_{violation.track_id}_{violation.violation_type}_{stamp}.jpg"
-    out_path = evidence_dir / filename
+    filename = (
+        f"{_safe_token(violation.camera_id)}_"
+        f"{_safe_token(violation.track_id)}_"
+        f"{_safe_token(violation.violation_type)}_{stamp}.jpg"
+    )
+    out_path = (evidence_root / filename).resolve()
+    if out_path.parent != evidence_root:
+        raise ValueError("Evidence output path escaped storage/evidence directory")
     cv2.imwrite(str(out_path), blurred_frame, [int(cv2.IMWRITE_JPEG_QUALITY), 85])
     return filename
 
@@ -222,7 +260,12 @@ async def run_camera_loop(
         cooldown_sec=float(cam_cfg.get("cooldown_sec", 60.0)),
     )
 
-    logger.info("Started edge worker stream '%s' (%s @ %.1f FPS)", camera_id, source, target_fps)
+    logger.info(
+        "Started edge worker stream '%s' (%s @ %.1f FPS)",
+        camera_id,
+        redact_stream_url(source),
+        target_fps,
+    )
 
     async with httpx.AsyncClient() as client:
         try:
@@ -298,7 +341,10 @@ async def telemetry_reporter(
             _worker_stats.update(payload)
             try:
                 await client.post(
-                    f"{api_url.rstrip('/')}/api/worker/telemetry", json=payload, timeout=3.0
+                    f"{api_url.rstrip('/')}/api/worker/telemetry",
+                    json=payload,
+                    headers=_auth_headers(),
+                    timeout=3.0,
                 )
                 await retry_queue.flush(client, api_url)
             except Exception:

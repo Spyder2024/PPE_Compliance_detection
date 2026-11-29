@@ -15,10 +15,10 @@ EDGE_WORKER_ROOT = Path(__file__).resolve().parents[1]
 if str(EDGE_WORKER_ROOT) not in sys.path:
     sys.path.insert(0, str(EDGE_WORKER_ROOT))
 
-from src.compliance_rules import ComplianceRuleEngine, anatomical_zone_box, compute_ioa
-from src.main import DiskRetryQueue
+from src.compliance_rules import ComplianceRuleEngine, ConfirmedViolation, anatomical_zone_box, compute_ioa
+from src.main import DiskRetryQueue, _save_anonymized_evidence, render_annotated_preview
 from src.privacy_blur import anonymize_frame
-from src.rtsp_reader import RTSPStreamReader
+from src.rtsp_reader import RTSPStreamReader, redact_stream_url
 from src.tracker_engine import Detection
 
 
@@ -167,6 +167,63 @@ class TestDiskRetryQueue(unittest.TestCase):
             self.assertEqual(flushed, 2)
             self.assertEqual(rq.pending_count(), 0)
             self.assertEqual(len(received), 2)
+
+    def test_retry_queue_bounded_drop_oldest(self) -> None:
+        with tempfile.TemporaryDirectory() as tmpdir:
+            q_path = Path(tmpdir) / "bounded_queue.jsonl"
+            rq = DiskRetryQueue(q_path, max_entries=3)
+            for i in range(6):
+                rq.enqueue({"event_id": f"evt_{i}"})
+            self.assertEqual(rq.pending_count(), 3)
+            content = q_path.read_text(encoding="utf-8")
+            self.assertNotIn("evt_0", content)
+            self.assertIn("evt_5", content)
+
+
+class TestSecurityAndEgressPrivacy(unittest.TestCase):
+    def test_rtsp_url_redaction(self) -> None:
+        self.assertEqual(
+            redact_stream_url("rtsp://labuser:pass123@192.168.1.50:554/ch01"),
+            "rtsp://***:***@192.168.1.50:554/ch01",
+        )
+        self.assertEqual(
+            redact_stream_url("rtsp://mediamtx:8554/lathe_bay_01"),
+            "rtsp://mediamtx:8554/lathe_bay_01",
+        )
+
+    def test_prewrite_blur_on_saved_snapshot_and_mjpeg_preview(self) -> None:
+        import cv2
+
+        rng = np.random.default_rng(7)
+        raw = rng.integers(0, 256, size=(320, 480, 3), dtype=np.uint8)
+        person = Detection(0, "person", 0.94, (100, 40, 220, 280), track_id=5)
+        face = Detection(2, "face", 0.91, (130, 50, 190, 110), track_id=None)
+
+        blurred = anonymize_frame(raw, [person, face], kernel_size=(51, 51))
+        preview = render_annotated_preview(blurred, [person, face], [], {"Track_5": ["safety_glasses"]})
+
+        # Preview face region must remain blurred compared to raw
+        self.assertLess(float(np.std(preview[55:105, 135:185])), float(np.std(raw[55:105, 135:185])) * 0.5)
+
+        # Saved evidence JPEG must be written strictly inside evidence dir and remain blurred
+        with tempfile.TemporaryDirectory() as tmpdir:
+            ev_dir = Path(tmpdir)
+            viol = ConfirmedViolation(
+                camera_id="../evil/lathe_bay_01",
+                track_id="Track_5",
+                violation_type="missing_safety_glasses",
+                confidence=0.94,
+                duration_sec=2.1,
+                hysteresis_ratio=0.85,
+                person_bbox=person.bbox_xyxy,
+            )
+            fname = _save_anonymized_evidence(blurred, ev_dir, viol)
+            saved_path = (ev_dir / fname).resolve()
+            self.assertEqual(saved_path.parent, ev_dir.resolve())
+            self.assertTrue(saved_path.is_file())
+            reloaded = cv2.imread(str(saved_path))
+            self.assertIsNotNone(reloaded)
+            self.assertLess(float(np.std(reloaded[55:105, 135:185])), float(np.std(raw[55:105, 135:185])) * 0.5)
 
 
 if __name__ == "__main__":

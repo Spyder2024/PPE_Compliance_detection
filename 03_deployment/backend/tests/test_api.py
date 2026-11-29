@@ -32,6 +32,7 @@ class TestSafetyAPI(unittest.TestCase):
         os.environ["EVIDENCE_DIR"] = str(self.evidence_dir)
         os.environ["ALERT_COOLDOWN_SEC"] = "60"
         os.environ["ENABLE_OLLAMA_AUDIT"] = "false"
+        os.environ.pop("INTERNAL_API_KEY", None)
         os.environ.pop("TELEGRAM_BOT_TOKEN", None)
         os.environ.pop("TELEGRAM_CHAT_ID", None)
 
@@ -98,6 +99,12 @@ class TestSafetyAPI(unittest.TestCase):
         r_ok = self.client.get(f"/api/evidence/{self.valid_snap.name}")
         self.assertEqual(r_ok.status_code, 200)
 
+        # Non-JPEG file inside evidence dir must be rejected
+        non_jpg = self.evidence_dir / "cleanup_retention.py"
+        non_jpg.write_text("# script", encoding="utf-8")
+        r_py = self.client.get("/api/evidence/cleanup_retention.py")
+        self.assertEqual(r_py.status_code, 400)
+
         for bad_path in (
             "/api/evidence/../../.env",
             "/api/evidence/..%2F..%2F.env",
@@ -105,6 +112,91 @@ class TestSafetyAPI(unittest.TestCase):
         ):
             r_bad = self.client.get(bad_path)
             self.assertIn(r_bad.status_code, (400, 404), f"Failed to block {bad_path}: {r_bad.status_code}")
+
+    def test_api_key_enforcement(self) -> None:
+        os.environ["INTERNAL_API_KEY"] = "test-secret-key-123"
+        try:
+            payload = {
+                "event_id": "evt_auth_001",
+                "camera_id": "lathe_bay_01",
+                "track_id": "Track_21",
+                "violation_type": "missing_apron_coat",
+                "confidence": 0.89,
+                "duration_sec": 2.2,
+                "snapshot_filename": self.valid_snap.name,
+                "severity": "WARNING",
+            }
+            # Missing key -> 401
+            self.assertEqual(self.client.post("/api/events", json=payload).status_code, 401)
+            # Wrong key -> 401
+            self.assertEqual(
+                self.client.post("/api/events", json=payload, headers={"X-API-Key": "wrong"}).status_code,
+                401,
+            )
+            self.assertEqual(
+                self.client.post("/api/audit/shift-summary").status_code,
+                401,
+            )
+            # Valid key -> 200
+            r_ok = self.client.post(
+                "/api/events", json=payload, headers={"X-API-Key": "test-secret-key-123"}
+            )
+            self.assertEqual(r_ok.status_code, 200)
+            r_triage_unauth = self.client.patch(
+                "/api/events/evt_auth_001/triage", json={"status": "ACKNOWLEDGED"}
+            )
+            self.assertEqual(r_triage_unauth.status_code, 401)
+            r_triage_ok = self.client.patch(
+                "/api/events/evt_auth_001/triage",
+                json={"status": "ACKNOWLEDGED"},
+                headers={"X-API-Key": "test-secret-key-123"},
+            )
+            self.assertEqual(r_triage_ok.status_code, 200)
+        finally:
+            os.environ.pop("INTERNAL_API_KEY", None)
+
+    def test_csv_formula_injection_neutralized(self) -> None:
+        self.client.post(
+            "/api/events",
+            json={
+                "event_id": "evt_csv_001",
+                "camera_id": "lathe_bay_01",
+                "track_id": "Track_99",
+                "violation_type": "missing_safety_glasses",
+                "confidence": 0.9,
+                "duration_sec": 2.5,
+                "snapshot_filename": self.valid_snap.name,
+                "severity": "WARNING",
+            },
+        )
+        self.client.patch(
+            "/api/events/evt_csv_001/triage",
+            json={"status": "ACKNOWLEDGED", "audit_summary": "=CMD|' /C calc'!A0"},
+        )
+        csv_text = self.client.get("/api/export/csv").text
+        self.assertIn("'=CMD|' /C calc'!A0", csv_text)
+
+    def test_rtsp_credential_masking_in_cameras(self) -> None:
+        from app import main as app_main
+
+        original = list(app_main.loaded_cameras)
+        app_main.loaded_cameras = [
+            {
+                "camera_id": "secret_cam",
+                "name": "Secured Bay",
+                "rtsp_url": "rtsp://admin:supersecret@10.0.0.5:554/stream1",
+                "required_ppe": ["helmet"],
+            }
+        ]
+        try:
+            resp = self.client.get("/api/cameras")
+            self.assertEqual(resp.status_code, 200)
+            cam_url = resp.json()["cameras"][0]["rtsp_url"]
+            self.assertNotIn("supersecret", cam_url)
+            self.assertNotIn("admin", cam_url)
+            self.assertEqual(cam_url, "rtsp://***:***@10.0.0.5:554/stream1")
+        finally:
+            app_main.loaded_cameras = original
 
     def test_stats_csv_audit_cameras_and_metrics(self) -> None:
         self.client.post(

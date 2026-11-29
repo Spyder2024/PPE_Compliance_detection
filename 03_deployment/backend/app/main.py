@@ -1,26 +1,34 @@
-"""Production FastAPI Safety API: SQLite WAL, Deduplicated Alerts, Triage, Evidence & Metrics."""
+"""Production FastAPI Safety API: SQLite WAL, X-API-Key Auth, Deduplicated Alerts, Triage & Metrics."""
 
 from __future__ import annotations
 
+import asyncio
 import csv
+import hmac
 import io
 import logging
 import os
 import tempfile
+import time
 from contextlib import asynccontextmanager
 from pathlib import Path
 from typing import Any
+from urllib.parse import urlsplit, urlunsplit
 
 import yaml
 from fastapi import (
     BackgroundTasks,
+    Depends,
     FastAPI,
+    Header,
     HTTPException,
     Query,
+    Request,
     WebSocket,
     WebSocketDisconnect,
 )
-from fastapi.responses import FileResponse, StreamingResponse
+from fastapi.middleware.cors import CORSMiddleware
+from fastapi.responses import FileResponse, JSONResponse, StreamingResponse
 
 from .alerts import CooldownDeduplicator, TelegramAlertDispatcher, get_evidence_dir
 from .audit_worker import generate_shift_audit
@@ -50,6 +58,8 @@ logger = logging.getLogger("safety_api")
 
 DEPLOYMENT_ROOT = Path(__file__).resolve().parents[2]
 DEFAULT_CAMERAS_CONFIG = DEPLOYMENT_ROOT / "configs" / "cameras.yaml"
+ALLOWED_EVIDENCE_EXTENSIONS = {".jpg", ".jpeg"}
+CSV_FORMULA_PREFIXES = ("=", "+", "-", "@", "\t", "\r")
 
 event_deduplicator = CooldownDeduplicator()
 alert_dispatcher = TelegramAlertDispatcher()
@@ -61,6 +71,42 @@ worker_telemetry: dict[str, Any] = {
     "dropped_frames": 0,
     "active_streams": 0,
 }
+
+
+def redact_rtsp_url(url: str) -> str:
+    """Mask embedded username/password credentials in RTSP/HTTP URLs before logging or API output."""
+    if not url or "://" not in url:
+        return url
+    try:
+        parts = urlsplit(url)
+        if parts.username is None and parts.password is None:
+            return url
+        host = parts.hostname or ""
+        if ":" in host and not host.startswith("["):
+            host = f"[{host}]"
+        port = f":{parts.port}" if parts.port is not None else ""
+        masked_netloc = f"***:***@{host}{port}"
+        return urlunsplit((parts.scheme, masked_netloc, parts.path, parts.query, parts.fragment))
+    except Exception:
+        return "rtsp://***:***@<redacted>"
+
+
+def sanitize_csv_cell(value: Any) -> Any:
+    """Neutralize spreadsheet formula injection (=, +, -, @, tab, CR) on CSV export."""
+    if not isinstance(value, str) or not value:
+        return value
+    if value[0] in CSV_FORMULA_PREFIXES:
+        return "'" + value
+    return value
+
+
+def verify_api_key(x_api_key: str | None = Header(default=None, alias="X-API-Key")) -> None:
+    """Enforce shared-secret X-API-Key header on mutating endpoints when INTERNAL_API_KEY is set."""
+    expected = os.environ.get("INTERNAL_API_KEY", "").strip()
+    if not expected:
+        return
+    if not x_api_key or not hmac.compare_digest(x_api_key, expected):
+        raise HTTPException(status_code=401, detail="Invalid or missing X-API-Key header")
 
 
 def _load_cameras_config() -> list[dict[str, Any]]:
@@ -99,21 +145,83 @@ def _read_gpu_vram_safe() -> tuple[float | None, float | None, str]:
         return None, None, "cpu-fallback"
 
 
+def _purge_expired_evidence_once() -> int:
+    """Delete blurred JPEGs older than EVIDENCE_RETENTION_HOURS (preserves .gitkeep and SQLite)."""
+    try:
+        ttl_hours = max(1.0, float(os.environ.get("EVIDENCE_RETENTION_HOURS", "48")))
+    except ValueError:
+        ttl_hours = 48.0
+    evidence_dir = get_evidence_dir()
+    if not evidence_dir.is_dir():
+        return 0
+    cutoff = time.time() - (ttl_hours * 3600.0)
+    removed = 0
+    for item in evidence_dir.iterdir():
+        if not item.is_file() or item.is_symlink() or item.name == ".gitkeep":
+            continue
+        if item.suffix.lower() not in ALLOWED_EVIDENCE_EXTENSIONS:
+            continue
+        try:
+            if item.stat().st_mtime < cutoff:
+                item.unlink()
+                removed += 1
+        except OSError:
+            pass
+    if removed:
+        logger.info("Scheduled evidence TTL cleanup removed %d expired JPEG(s)", removed)
+    return removed
+
+
+async def _retention_cleanup_loop(interval_sec: float = 21600.0) -> None:
+    while True:
+        await asyncio.to_thread(_purge_expired_evidence_once)
+        await asyncio.sleep(interval_sec)
+
+
+def _allowed_origins() -> list[str]:
+    raw = os.environ.get("ALLOWED_ORIGINS", "http://localhost:8501,http://127.0.0.1:8501")
+    origins = [o.strip() for o in raw.split(",") if o.strip() and o.strip() != "*"]
+    return origins or ["http://localhost:8501"]
+
+
 @asynccontextmanager
 async def lifespan(_app: FastAPI):
     global loaded_cameras
     init_db()
     loaded_cameras = _load_cameras_config()
+    if not os.environ.get("INTERNAL_API_KEY", "").strip():
+        logger.warning(
+            "INTERNAL_API_KEY is unset: mutating endpoints are open (acceptable for local dev only; "
+            "set INTERNAL_API_KEY in .env before LAN deployment)."
+        )
+    cleanup_task = asyncio.create_task(_retention_cleanup_loop())
     logger.info(
         "Safety API initialized | db=%s | journal_mode=%s | cameras=%d",
         get_db_path(),
         get_journal_mode(),
         len(loaded_cameras),
     )
-    yield
+    try:
+        yield
+    finally:
+        cleanup_task.cancel()
 
 
-app = FastAPI(title="Manufacturing Lab PPE Safety API", version="2.0.0", lifespan=lifespan)
+app = FastAPI(title="Manufacturing Lab PPE Safety API", version="2.1.0", lifespan=lifespan)
+
+app.add_middleware(
+    CORSMiddleware,
+    allow_origins=_allowed_origins(),
+    allow_credentials=False,
+    allow_methods=["GET", "POST", "PATCH"],
+    allow_headers=["Content-Type", "X-API-Key"],
+)
+
+
+@app.exception_handler(Exception)
+async def _unhandled_exception_handler(_request: Request, exc: Exception) -> JSONResponse:
+    logger.exception("Unhandled server error: %s", type(exc).__name__)
+    return JSONResponse(status_code=500, content={"detail": "Internal server error"})
 
 
 @app.get("/health", response_model=HealthResponse)
@@ -146,13 +254,13 @@ def metrics() -> MetricsResponse:
     )
 
 
-@app.post("/api/worker/telemetry")
+@app.post("/api/worker/telemetry", dependencies=[Depends(verify_api_key)])
 def update_worker_telemetry(payload: WorkerTelemetryUpdate) -> dict[str, Any]:
     worker_telemetry.update(payload.model_dump())
     return {"status": "updated", **worker_telemetry}
 
 
-@app.post("/api/events", response_model=EventResponse)
+@app.post("/api/events", response_model=EventResponse, dependencies=[Depends(verify_api_key)])
 async def create_event(event: EventCreate, background_tasks: BackgroundTasks) -> EventResponse:
     is_dup = event_deduplicator.check_and_mark(
         event.camera_id, event.track_id, event.violation_type
@@ -211,7 +319,11 @@ def get_events(
     return [EventResponse(**r, deduplicated=False) for r in rows]
 
 
-@app.patch("/api/events/{event_id}/triage", response_model=EventResponse)
+@app.patch(
+    "/api/events/{event_id}/triage",
+    response_model=EventResponse,
+    dependencies=[Depends(verify_api_key)],
+)
 def triage_event(event_id: str, payload: EventTriageUpdate) -> EventResponse:
     updated = update_event_triage(
         event_id=event_id, status=payload.status, audit_summary=payload.audit_summary
@@ -229,17 +341,39 @@ def api_stats() -> dict[str, Any]:
 @app.get("/api/cameras")
 def api_cameras() -> dict[str, Any]:
     cams = loaded_cameras if loaded_cameras else _load_cameras_config()
-    return {"cameras": cams, "count": len(cams)}
+    sanitized: list[dict[str, Any]] = []
+    for cam in cams:
+        copy_cam = dict(cam)
+        if "rtsp_url" in copy_cam and isinstance(copy_cam["rtsp_url"], str):
+            copy_cam["rtsp_url"] = redact_rtsp_url(copy_cam["rtsp_url"])
+        if "source" in copy_cam and isinstance(copy_cam["source"], str):
+            copy_cam["source"] = redact_rtsp_url(copy_cam["source"])
+        sanitized.append(copy_cam)
+    return {"cameras": sanitized, "count": len(sanitized)}
 
 
 @app.get("/api/evidence/{filename:path}")
 def get_evidence_snapshot(filename: str) -> FileResponse:
-    # Strict path-traversal validation before touching the filesystem
-    if not filename or ".." in filename or "/" in filename or "\\" in filename:
+    # Strict path-traversal, null-byte, absolute-path, symlink, and extension checks
+    if (
+        not filename
+        or "\x00" in filename
+        or ".." in filename
+        or "/" in filename
+        or "\\" in filename
+        or Path(filename).is_absolute()
+    ):
         raise HTTPException(status_code=400, detail="Invalid snapshot filename")
 
+    if Path(filename).suffix.lower() not in ALLOWED_EVIDENCE_EXTENSIONS:
+        raise HTTPException(status_code=400, detail="Only .jpg/.jpeg evidence snapshots are served")
+
     evidence_root = get_evidence_dir().resolve()
-    target = (evidence_root / filename).resolve()
+    raw_target = evidence_root / filename
+    if raw_target.is_symlink():
+        raise HTTPException(status_code=400, detail="Symlink access rejected")
+
+    target = raw_target.resolve()
     try:
         target.relative_to(evidence_root)
     except ValueError as exc:
@@ -250,7 +384,11 @@ def get_evidence_snapshot(filename: str) -> FileResponse:
     return FileResponse(target, media_type="image/jpeg")
 
 
-@app.post("/api/audit/shift-summary", response_model=ShiftAuditReport)
+@app.post(
+    "/api/audit/shift-summary",
+    response_model=ShiftAuditReport,
+    dependencies=[Depends(verify_api_key)],
+)
 async def shift_audit_summary(period: str = "Last 8 Hours") -> ShiftAuditReport:
     return await generate_shift_audit(period=period)
 
@@ -260,7 +398,7 @@ def export_csv(
     camera_id: str | None = None,
     violation_type: str | None = None,
     status: EventStatus | None = None,
-    limit: int = Query(default=1000, ge=1, le=10000),
+    limit: int = Query(default=1000, ge=1, le=5000),
 ) -> StreamingResponse:
     rows = list_events(
         camera_id=camera_id,
@@ -285,7 +423,8 @@ def export_csv(
     buf = io.StringIO()
     writer = csv.DictWriter(buf, fieldnames=fieldnames, extrasaction="ignore")
     writer.writeheader()
-    writer.writerows(rows)
+    for row in rows:
+        writer.writerow({k: sanitize_csv_cell(row.get(k)) for k in fieldnames})
     buf.seek(0)
     return StreamingResponse(
         iter([buf.getvalue()]),

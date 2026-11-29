@@ -8,11 +8,27 @@ import threading
 import time
 from pathlib import Path
 from typing import Optional
+from urllib.parse import urlsplit, urlunsplit
 
 import cv2
 import numpy as np
 
 logger = logging.getLogger(__name__)
+
+
+def redact_stream_url(url: str) -> str:
+    """Mask embedded credentials in RTSP/HTTP URLs before logging."""
+    if not url or "://" not in url:
+        return url
+    try:
+        parts = urlsplit(url)
+        if parts.username is None and parts.password is None:
+            return url
+        host = parts.hostname or ""
+        port = f":{parts.port}" if parts.port is not None else ""
+        return urlunsplit((parts.scheme, f"***:***@{host}{port}", parts.path, parts.query, parts.fragment))
+    except Exception:
+        return "rtsp://***:***@<redacted>"
 
 
 class RTSPStreamReader:
@@ -27,6 +43,7 @@ class RTSPStreamReader:
         watchdog_timeout_sec: float = 15.0,
     ) -> None:
         self.source = source
+        self.safe_source = redact_stream_url(source)
         self.target_fps = max(0.5, float(target_fps))
         self.min_backoff_sec = min_backoff_sec
         self.max_backoff_sec = max_backoff_sec
@@ -92,7 +109,7 @@ class RTSPStreamReader:
                 self.reconnect_count += 1
                 logger.warning(
                     "Stream open failed for %s; reconnecting in %.1fs (attempt %d)",
-                    self.source,
+                    self.safe_source,
                     backoff,
                     self.reconnect_count,
                 )
@@ -101,7 +118,7 @@ class RTSPStreamReader:
                 backoff = min(self.max_backoff_sec, backoff * 2.0)
                 continue
 
-            logger.info("Connected to stream source: %s (target_fps=%.1f)", self.source, self.target_fps)
+            logger.info("Connected to stream source: %s (target_fps=%.1f)", self.safe_source, self.target_fps)
             backoff = self.min_backoff_sec
             last_emit_mono = 0.0
             last_ok_mono = time.monotonic()
@@ -121,9 +138,9 @@ class RTSPStreamReader:
                                 break
                         else:
                             if (now_mono - last_ok_mono) >= self.watchdog_timeout_sec:
-                                logger.warning("Frozen-stream watchdog triggered for %s", self.source)
+                                logger.warning("Frozen-stream watchdog triggered for %s", self.safe_source)
                             else:
-                                logger.warning("Frame read failed for %s; reconnecting", self.source)
+                                logger.warning("Frame read failed for %s; reconnecting", self.safe_source)
                             break
 
                     last_ok_mono = now_mono

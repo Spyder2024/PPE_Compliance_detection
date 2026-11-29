@@ -20,6 +20,11 @@ BACKEND_URL = (
     or "http://localhost:8000"
 ).rstrip("/")
 EDGE_PREVIEW_URL = os.environ.get("EDGE_PREVIEW_URL", "http://localhost:8001").rstrip("/")
+INTERNAL_API_KEY = os.environ.get("INTERNAL_API_KEY", "").strip()
+
+
+def _auth_headers() -> dict[str, str]:
+    return {"X-API-Key": INTERNAL_API_KEY} if INTERNAL_API_KEY else {}
 
 st.set_page_config(
     page_title="Manufacturing Lab PPE Compliance Monitor",
@@ -152,14 +157,14 @@ def _api_get(path: str, params: dict[str, Any] | None = None) -> Any:
 
 def _api_patch(path: str, payload: dict[str, Any]) -> Any:
     with httpx.Client(timeout=5.0) as client:
-        resp = client.patch(f"{BACKEND_URL}{path}", json=payload)
+        resp = client.patch(f"{BACKEND_URL}{path}", json=payload, headers=_auth_headers())
         resp.raise_for_status()
         return resp.json()
 
 
 def _api_post(path: str, params: dict[str, Any] | None = None) -> Any:
     with httpx.Client(timeout=15.0) as client:
-        resp = client.post(f"{BACKEND_URL}{path}", params=params)
+        resp = client.post(f"{BACKEND_URL}{path}", params=params, headers=_auth_headers())
         resp.raise_for_status()
         return resp.json()
 

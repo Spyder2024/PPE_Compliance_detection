@@ -3,9 +3,9 @@ services:
     image: bluenviron/mediamtx:latest
     container_name: ppe_mediamtx
     ports:
-      - "8554:8554"
-      - "8888:8888"
-      - "8889:8889"
+      - "127.0.0.1:8554:8554"
+      - "127.0.0.1:8888:8888"
+      - "127.0.0.1:8889:8889"
     volumes:
       - ./mediamtx.yml:/mediamtx.yml:ro
     networks:
@@ -24,9 +24,11 @@ services:
       - EVIDENCE_DIR=/app/storage/evidence
       - CAMERAS_CONFIG=/app/configs/cameras.yaml
       - ALERT_COOLDOWN_SEC=60
+      - EVIDENCE_RETENTION_HOURS=${EVIDENCE_RETENTION_HOURS:-48}
+      - ALLOWED_ORIGINS=${ALLOWED_ORIGINS:-http://localhost:8501,http://127.0.0.1:8501}
       - ENABLE_OLLAMA_AUDIT=false
     ports:
-      - "8000:8000"
+      - "127.0.0.1:8000:8000"
     volumes:
       - ./storage:/app/storage
       - ./configs:/app/configs:ro
@@ -57,7 +59,7 @@ services:
       - MODEL_WEIGHTS_PATH=/app/weights/universal_best.pt
       - EDGE_PREVIEW_PORT=8001
     ports:
-      - "8001:8001"
+      - "127.0.0.1:8001:8001"
     volumes:
       - ./configs:/app/configs:ro
       - ./storage:/app/storage
@@ -83,11 +85,13 @@ services:
       context: ./frontend
       dockerfile: Dockerfile
     container_name: ppe_dashboard
+    env_file:
+      - ../.env
     environment:
       - BACKEND_URL=http://safety-api:8000
       - EDGE_PREVIEW_URL=http://localhost:8001
     ports:
-      - "8501:8501"
+      - "127.0.0.1:8501:8501"
     depends_on:
       safety-api:
         condition: service_healthy
