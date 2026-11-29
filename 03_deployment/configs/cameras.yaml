@@ -1,33 +1,35 @@
-# Per-Camera RTSP, Hazard ROI Polygon, Required PPE Rules & Alert Cooldown
-# Required PPE names strictly match 01_dataset/configs/class_mapping.yaml
+# Per-Camera RTSP, Normalized Polygon Hazard ROI, Required PPE Rules & Hysteresis Policy
+# Required PPE class names strictly match 01_dataset/configs/class_mapping.yaml
+
 cameras:
-  - camera_id: lab_cam_01
-    name: "CNC & Machining Lab Bay 1"
-    rtsp_url: "rtsp://mediamtx:8554/lab_cam_01"
-    target_fps: 4.0
+  - camera_id: lathe_bay_01
+    name: "CNC & Lathe Machining Bay 1"
+    rtsp_url: "rtsp://mediamtx:8554/lathe_bay_01"
+    target_fps: 4
+    window_sec: 2.0
+    min_ratio: 0.75
+    min_samples: 4
     cooldown_sec: 60
-    hysteresis_window_sec: 2.0
-    hysteresis_violation_ratio: 0.75
-    # Normalized [x, y] polygon coordinates (0.0 - 1.0) defining the active hazard ROI
-    hazard_roi_polygon:
+    # Normalized [x, y] polygon coordinates (0.0 - 1.0)
+    roi_polygon:
       - [0.05, 0.10]
       - [0.95, 0.10]
       - [0.95, 0.95]
       - [0.05, 0.95]
     required_ppe:
       - safety_glasses
-      - gloves
       - apron_coat
       - safety_shoes
 
   - camera_id: welding_bay_02
     name: "Welding & Fabrication Bay 2"
     rtsp_url: "rtsp://mediamtx:8554/welding_bay_02"
-    target_fps: 4.0
+    target_fps: 4
+    window_sec: 2.0
+    min_ratio: 0.75
+    min_samples: 4
     cooldown_sec: 60
-    hysteresis_window_sec: 2.0
-    hysteresis_violation_ratio: 0.75
-    hazard_roi_polygon:
+    roi_polygon:
       - [0.10, 0.15]
       - [0.90, 0.15]
       - [0.90, 0.90]

@@ -1,114 +1,342 @@
-"""Edge Worker entrypoint: runs per-camera RTSP + YOLO26 + ByteTrack + Compliance + Async Event Emitter."""
+"""Edge Vision Worker: RTSP/MP4 -> YOLO26+ByteTrack -> Anatomical IoA & Hysteresis -> Privacy Blur -> API + MJPEG."""
 
 from __future__ import annotations
 
 import asyncio
+import json
 import logging
 import os
+import threading
 import time
 from datetime import datetime, timezone
 from pathlib import Path
-from typing import Any
+from typing import Any, Iterator
 
 import cv2
 import httpx
+import numpy as np
+import uvicorn
 import yaml
+from fastapi import FastAPI, HTTPException
+from fastapi.responses import StreamingResponse
 
-from .compliance_rules import ComplianceRuleEngine
-from .privacy_blur import apply_privacy_blur
-from .rtsp_reader import RTSPReader
-from .tracker_engine import TrackerEngine
+from .compliance_rules import ComplianceRuleEngine, ConfirmedViolation
+from .privacy_blur import anonymize_frame
+from .rtsp_reader import RTSPStreamReader
+from .tracker_engine import Detection, PPETrackerEngine
 
 logging.basicConfig(level=logging.INFO, format="%(asctime)s [%(levelname)s] %(name)s: %(message)s")
 logger = logging.getLogger("edge_worker")
 
+DEPLOYMENT_ROOT = Path(__file__).resolve().parents[2]
+DEFAULT_CAMERAS_CONFIG = DEPLOYMENT_ROOT / "configs" / "cameras.yaml"
+DEFAULT_EVIDENCE_DIR = DEPLOYMENT_ROOT / "storage" / "evidence"
+DEFAULT_RETRY_QUEUE = DEPLOYMENT_ROOT / "storage" / "retry_queue.jsonl"
 
-async def _emit_event(client: httpx.AsyncClient, api_url: str, payload: dict[str, Any]) -> None:
+
+class DiskRetryQueue:
+    """Durable JSONL retry queue on disk for transient safety-api outages."""
+
+    def __init__(self, queue_path: Path) -> None:
+        self.queue_path = queue_path
+        self.queue_path.parent.mkdir(parents=True, exist_ok=True)
+        self._lock = threading.Lock()
+
+    def enqueue(self, payload: dict[str, Any]) -> None:
+        with self._lock:
+            with self.queue_path.open("a", encoding="utf-8") as f:
+                f.write(json.dumps(payload) + "\n")
+
+    def pending_count(self) -> int:
+        if not self.queue_path.is_file():
+            return 0
+        with self._lock:
+            return sum(1 for ln in self.queue_path.read_text(encoding="utf-8").splitlines() if ln.strip())
+
+    async def flush(self, client: httpx.AsyncClient, api_url: str) -> int:
+        if not self.queue_path.is_file():
+            return 0
+        with self._lock:
+            lines = [ln for ln in self.queue_path.read_text(encoding="utf-8").splitlines() if ln.strip()]
+        if not lines:
+            return 0
+
+        remaining: list[str] = []
+        flushed = 0
+        endpoint = f"{api_url.rstrip('/')}/api/events"
+
+        for idx, line in enumerate(lines):
+            try:
+                payload = json.loads(line)
+                resp = await client.post(endpoint, json=payload, timeout=5.0)
+                resp.raise_for_status()
+                flushed += 1
+            except Exception:
+                remaining = lines[idx:]
+                break
+
+        with self._lock:
+            if remaining:
+                self.queue_path.write_text("\n".join(remaining) + "\n", encoding="utf-8")
+            elif self.queue_path.is_file():
+                self.queue_path.write_text("", encoding="utf-8")
+
+        if flushed > 0:
+            logger.info("Flushed %d queued event(s) from disk retry queue", flushed)
+        return flushed
+
+
+# Shared anonymized JPEG frames for MJPEG live preview (port 8001)
+_latest_jpegs: dict[str, bytes] = {}
+_jpegs_lock = threading.Lock()
+_worker_stats: dict[str, Any] = {
+    "fps": 0.0,
+    "inference_latency_ms": 0.0,
+    "dropped_frames": 0,
+    "active_streams": 0,
+}
+
+preview_app = FastAPI(title="Edge Worker Anonymized MJPEG Preview", version="1.0.0")
+
+
+@preview_app.get("/health")
+def preview_health() -> dict[str, Any]:
+    with _jpegs_lock:
+        streams = sorted(_latest_jpegs.keys())
+    return {"status": "ok", "active_preview_streams": streams, **_worker_stats}
+
+
+def _mjpeg_generator(camera_id: str) -> Iterator[bytes]:
+    while True:
+        with _jpegs_lock:
+            jpeg = _latest_jpegs.get(camera_id)
+        if jpeg is not None:
+            yield (
+                b"--frame\r\n"
+                b"Content-Type: image/jpeg\r\n\r\n" + jpeg + b"\r\n"
+            )
+        time.sleep(0.25)
+
+
+@preview_app.get("/stream/{camera_id}")
+def mjpeg_stream(camera_id: str) -> StreamingResponse:
+    with _jpegs_lock:
+        if camera_id not in _latest_jpegs:
+            raise HTTPException(status_code=404, detail=f"Stream '{camera_id}' not active")
+    return StreamingResponse(
+        _mjpeg_generator(camera_id),
+        media_type="multipart/x-mixed-replace; boundary=frame",
+    )
+
+
+def render_annotated_preview(
+    blurred_frame: np.ndarray,
+    detections: list[Detection],
+    roi_polygon: list[list[float]],
+    per_track_missing: dict[str, list[str]],
+) -> np.ndarray:
+    """Draw ROI polygon, anonymous Track_ID boxes, and compliance labels on an already-blurred frame."""
+    canvas = blurred_frame.copy()
+    h, w = canvas.shape[:2]
+
+    if roi_polygon:
+        pts = np.array(
+            [[int(round(pt[0] * w)), int(round(pt[1] * h))] for pt in roi_polygon],
+            dtype=np.int32,
+        )
+        cv2.polylines(canvas, [pts], isClosed=True, color=(255, 180, 0), thickness=2)
+
+    for det in detections:
+        if det.class_id != 0 and det.class_name != "person":
+            continue
+        x1, y1, x2, y2 = (int(v) for v in det.bbox_xyxy)
+        track_label = f"Track_{det.track_id}" if det.track_id is not None else "Track_?"
+        missing = per_track_missing.get(track_label, [])
+        color = (0, 0, 220) if missing else (0, 180, 0)
+        status_txt = f"{track_label} | MISSING: {','.join(missing)}" if missing else f"{track_label} | OK"
+        cv2.rectangle(canvas, (x1, y1), (x2, y2), color, 2)
+        cv2.putText(
+            canvas,
+            status_txt,
+            (x1, max(18, y1 - 8)),
+            cv2.FONT_HERSHEY_SIMPLEX,
+            0.52,
+            color,
+            2,
+            cv2.LINE_AA,
+        )
+    return canvas
+
+
+async def _emit_or_queue(
+    client: httpx.AsyncClient,
+    api_url: str,
+    payload: dict[str, Any],
+    retry_queue: DiskRetryQueue,
+) -> None:
     try:
-        resp = await client.post(f"{api_url.rstrip('/')}/events", json=payload, timeout=5.0)
+        resp = await client.post(f"{api_url.rstrip('/')}/api/events", json=payload, timeout=5.0)
         resp.raise_for_status()
+        await retry_queue.flush(client, api_url)
     except Exception as exc:
-        logger.error("Failed to emit event to safety-api: %s", exc)
+        logger.warning("Safety API unreachable (%s); buffering event to disk retry queue", exc)
+        retry_queue.enqueue(payload)
 
 
-async def run_camera_worker(
+def _save_anonymized_evidence(
+    blurred_frame: np.ndarray,
+    evidence_dir: Path,
+    violation: ConfirmedViolation,
+) -> str:
+    evidence_dir.mkdir(parents=True, exist_ok=True)
+    stamp = datetime.now(timezone.utc).strftime("%Y%m%dT%H%M%S%fZ")
+    filename = f"{violation.camera_id}_{violation.track_id}_{violation.violation_type}_{stamp}.jpg"
+    out_path = evidence_dir / filename
+    cv2.imwrite(str(out_path), blurred_frame, [int(cv2.IMWRITE_JPEG_QUALITY), 85])
+    return filename
+
+
+async def run_camera_loop(
     cam_cfg: dict[str, Any],
     weights_path: str,
     api_url: str,
     evidence_dir: Path,
+    retry_queue: DiskRetryQueue,
+    telemetry_bucket: dict[str, dict[str, float]],
 ) -> None:
     camera_id = str(cam_cfg["camera_id"])
-    rtsp_url = str(cam_cfg["rtsp_url"])
+    source = str(cam_cfg.get("rtsp_url") or cam_cfg.get("source"))
     target_fps = float(cam_cfg.get("target_fps", 4.0))
-    frame_interval = 1.0 / max(target_fps, 0.5)
+    roi_polygon = cam_cfg.get("roi_polygon") or cam_cfg.get("hazard_roi_polygon") or []
 
-    reader = RTSPReader(rtsp_url)
+    reader = RTSPStreamReader(source=source, target_fps=target_fps)
     reader.start()
-    tracker = TrackerEngine(weights_path)
+    tracker = PPETrackerEngine(weights_path=weights_path)
     rules = ComplianceRuleEngine(
+        camera_id=camera_id,
         required_ppe=cam_cfg.get("required_ppe", []),
-        roi_polygon_norm=cam_cfg.get("hazard_roi_polygon", []),
-        window_sec=float(cam_cfg.get("hysteresis_window_sec", 2.0)),
-        violation_ratio=float(cam_cfg.get("hysteresis_violation_ratio", 0.75)),
-        cooldown_sec=float(cam_cfg.get("cooldown_sec", 30.0)),
+        roi_polygon=roi_polygon,
+        window_sec=float(cam_cfg.get("window_sec", cam_cfg.get("hysteresis_window_sec", 2.0))),
+        min_ratio=float(cam_cfg.get("min_ratio", cam_cfg.get("hysteresis_violation_ratio", 0.75))),
+        min_samples=int(cam_cfg.get("min_samples", 4)),
+        cooldown_sec=float(cam_cfg.get("cooldown_sec", 60.0)),
     )
 
-    evidence_dir.mkdir(parents=True, exist_ok=True)
-    logger.info("Started edge worker for %s (%s @ %.1f FPS)", camera_id, rtsp_url, target_fps)
+    logger.info("Started edge worker stream '%s' (%s @ %.1f FPS)", camera_id, source, target_fps)
 
     async with httpx.AsyncClient() as client:
         try:
             while True:
-                t_start = time.monotonic()
                 item = await asyncio.to_thread(reader.read, 1.0)
                 if item is None:
-                    await asyncio.sleep(0.2)
+                    await asyncio.sleep(0.1)
                     continue
 
                 ts, frame = item
+                t0 = time.perf_counter()
                 detections = await asyncio.to_thread(tracker.track_frame, frame)
-                violations = rules.evaluate(detections, ts, frame.shape[:2])
+                infer_ms = (time.perf_counter() - t0) * 1000.0
+
+                violations, per_track_missing = rules.evaluate(detections, ts, frame.shape[:2])
+
+                # Always anonymize before saving evidence OR serving MJPEG preview
+                blurred = anonymize_frame(frame, detections)
+                preview = render_annotated_preview(blurred, detections, roi_polygon, per_track_missing)
+                ok_enc, buf = cv2.imencode(".jpg", preview, [int(cv2.IMWRITE_JPEG_QUALITY), 75])
+                if ok_enc:
+                    with _jpegs_lock:
+                        _latest_jpegs[camera_id] = buf.tobytes()
 
                 for viol in violations:
-                    blurred = apply_privacy_blur(frame, detections)
-                    stamp = datetime.now(timezone.utc).strftime("%Y%m%dT%H%M%S%fZ")
-                    filename = f"{camera_id}_track{viol.track_id}_{stamp}.jpg"
-                    out_path = evidence_dir / filename
-                    cv2.imwrite(str(out_path), blurred, [int(cv2.IMWRITE_JPEG_QUALITY), 85])
-
+                    snap_name = await asyncio.to_thread(
+                        _save_anonymized_evidence, blurred, evidence_dir, viol
+                    )
                     payload = {
-                        "camera_id": camera_id,
+                        "camera_id": viol.camera_id,
                         "track_id": viol.track_id,
-                        "missing_ppe": viol.missing_ppe,
-                        "confidence": round(viol.confidence, 4),
-                        "hysteresis_ratio": viol.hysteresis_ratio,
-                        "snapshot_path": filename,
-                        "timestamp_utc": datetime.now(timezone.utc).isoformat(),
+                        "violation_type": viol.violation_type,
+                        "confidence": viol.confidence,
+                        "duration_sec": viol.duration_sec,
+                        "snapshot_filename": snap_name,
+                        "severity": viol.severity,
+                        "created_at": datetime.now(timezone.utc).isoformat(),
                     }
-                    await _emit_event(client, api_url, payload)
+                    await _emit_or_queue(client, api_url, payload, retry_queue)
 
-                elapsed = time.monotonic() - t_start
-                if elapsed < frame_interval:
-                    await asyncio.sleep(frame_interval - elapsed)
+                telemetry_bucket[camera_id] = {
+                    "fps": min(target_fps, 1000.0 / max(infer_ms, 1.0)),
+                    "inference_ms": infer_ms,
+                    "dropped_frames": float(reader.dropped_frames),
+                }
         finally:
             reader.stop()
 
 
-async def main() -> None:
-    cfg_path = Path(os.environ.get("CAMERAS_CONFIG", "/app/configs/cameras.yaml"))
-    api_url = os.environ.get("SAFETY_API_URL", "http://safety-api:8000")
-    evidence_dir = Path(os.environ.get("EVIDENCE_DIR", "/app/storage/evidence"))
-    weights_path = os.environ.get("MODEL_WEIGHTS", "/app/weights/universal_best.pt")
+async def telemetry_reporter(
+    api_url: str,
+    telemetry_bucket: dict[str, dict[str, float]],
+    retry_queue: DiskRetryQueue,
+    interval_sec: float = 5.0,
+) -> None:
+    async with httpx.AsyncClient() as client:
+        while True:
+            await asyncio.sleep(interval_sec)
+            if telemetry_bucket:
+                avg_fps = sum(v["fps"] for v in telemetry_bucket.values()) / len(telemetry_bucket)
+                avg_ms = sum(v["inference_ms"] for v in telemetry_bucket.values()) / len(telemetry_bucket)
+                total_dropped = int(sum(v["dropped_frames"] for v in telemetry_bucket.values()))
+                active_streams = len(telemetry_bucket)
+            else:
+                avg_fps, avg_ms, total_dropped, active_streams = 0.0, 0.0, 0, 0
 
-    cfg = yaml.safe_load(cfg_path.read_text(encoding="utf-8"))
+            payload = {
+                "fps": round(avg_fps, 2),
+                "inference_latency_ms": round(avg_ms, 2),
+                "dropped_frames": total_dropped,
+                "active_streams": active_streams,
+            }
+            _worker_stats.update(payload)
+            try:
+                await client.post(
+                    f"{api_url.rstrip('/')}/api/worker/telemetry", json=payload, timeout=3.0
+                )
+                await retry_queue.flush(client, api_url)
+            except Exception:
+                pass
+
+
+def _start_preview_server(port: int) -> None:
+    config = uvicorn.Config(preview_app, host="0.0.0.0", port=port, log_level="warning")
+    server = uvicorn.Server(config)
+    threading.Thread(target=server.run, daemon=True).start()
+
+
+async def main() -> None:
+    cfg_path = Path(os.environ.get("CAMERAS_CONFIG", str(DEFAULT_CAMERAS_CONFIG)))
+    api_url = os.environ.get("SAFETY_API_URL", "http://safety-api:8000")
+    evidence_dir = Path(os.environ.get("EVIDENCE_DIR", str(DEFAULT_EVIDENCE_DIR)))
+    retry_path = Path(os.environ.get("RETRY_QUEUE_PATH", str(DEFAULT_RETRY_QUEUE)))
+    weights_path = os.environ.get("MODEL_WEIGHTS_PATH", "/app/weights/universal_best.pt")
+    preview_port = int(os.environ.get("EDGE_PREVIEW_PORT", "8001"))
+
+    _start_preview_server(preview_port)
+    logger.info("Anonymized MJPEG preview server listening on port %d", preview_port)
+
+    cfg = yaml.safe_load(cfg_path.read_text(encoding="utf-8")) or {}
     cameras = cfg.get("cameras", [])
     if not cameras:
         logger.warning("No cameras configured in %s", cfg_path)
         return
 
-    await asyncio.gather(
-        *(run_camera_worker(cam, weights_path, api_url, evidence_dir) for cam in cameras)
-    )
+    retry_queue = DiskRetryQueue(retry_path)
+    telemetry_bucket: dict[str, dict[str, float]] = {}
+
+    tasks = [
+        run_camera_loop(cam, weights_path, api_url, evidence_dir, retry_queue, telemetry_bucket)
+        for cam in cameras
+    ]
+    tasks.append(telemetry_reporter(api_url, telemetry_bucket, retry_queue, interval_sec=5.0))
+    await asyncio.gather(*tasks)
 
 
 if __name__ == "__main__":

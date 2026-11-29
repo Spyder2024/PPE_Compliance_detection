@@ -1,4 +1,4 @@
-"""Threaded RTSP frame grabber with drop-oldest maxsize=1 buffer and auto-reconnect."""
+"""Threaded RTSP/MP4 reader with drop-oldest maxsize=1 ring buffer, FPS cap, and backoff reconnect."""
 
 from __future__ import annotations
 
@@ -6,6 +6,7 @@ import logging
 import queue
 import threading
 import time
+from pathlib import Path
 from typing import Optional
 
 import cv2
@@ -14,21 +15,37 @@ import numpy as np
 logger = logging.getLogger(__name__)
 
 
-class RTSPReader:
-    """Continuously reads RTSP frames on a daemon thread, keeping only the latest frame."""
+class RTSPStreamReader:
+    """Reads RTSP streams or looping local MP4 files into a maxsize=1 drop-oldest buffer."""
 
-    def __init__(self, rtsp_url: str, reconnect_delay_sec: float = 3.0) -> None:
-        self.rtsp_url = rtsp_url
-        self.reconnect_delay_sec = reconnect_delay_sec
+    def __init__(
+        self,
+        source: str,
+        target_fps: float = 4.0,
+        min_backoff_sec: float = 1.0,
+        max_backoff_sec: float = 30.0,
+        watchdog_timeout_sec: float = 15.0,
+    ) -> None:
+        self.source = source
+        self.target_fps = max(0.5, float(target_fps))
+        self.min_backoff_sec = min_backoff_sec
+        self.max_backoff_sec = max_backoff_sec
+        self.watchdog_timeout_sec = watchdog_timeout_sec
+
+        self._is_local_file = not source.lower().startswith(("rtsp://", "rtsps://", "http://", "https://"))
         self._frame_queue: queue.Queue[tuple[float, np.ndarray]] = queue.Queue(maxsize=1)
         self._stop_event = threading.Event()
         self._thread: Optional[threading.Thread] = None
+
+        self.dropped_frames: int = 0
+        self.reconnect_count: int = 0
+        self.last_frame_monotonic: float = 0.0
 
     def start(self) -> None:
         if self._thread is not None and self._thread.is_alive():
             return
         self._stop_event.clear()
-        self._thread = threading.Thread(target=self._loop, daemon=True)
+        self._thread = threading.Thread(target=self._run_loop, daemon=True)
         self._thread.start()
 
     def stop(self) -> None:
@@ -36,40 +53,90 @@ class RTSPReader:
         if self._thread is not None:
             self._thread.join(timeout=3.0)
 
+    def push_frame(self, frame: np.ndarray, timestamp_s: float | None = None) -> None:
+        """Insert a frame into the maxsize=1 drop-oldest queue without blocking."""
+        ts = timestamp_s if timestamp_s is not None else time.time()
+        while self._frame_queue.full():
+            try:
+                self._frame_queue.get_nowait()
+                self.dropped_frames += 1
+            except queue.Empty:
+                break
+        try:
+            self._frame_queue.put_nowait((ts, frame))
+            self.last_frame_monotonic = time.monotonic()
+        except queue.Full:
+            self.dropped_frames += 1
+
     def read(self, timeout: float = 1.0) -> Optional[tuple[float, np.ndarray]]:
         try:
             return self._frame_queue.get(timeout=timeout)
         except queue.Empty:
             return None
 
-    def _put_drop_oldest(self, item: tuple[float, np.ndarray]) -> None:
-        while self._frame_queue.full():
-            try:
-                self._frame_queue.get_nowait()
-            except queue.Empty:
-                break
-        try:
-            self._frame_queue.put_nowait(item)
-        except queue.Full:
-            pass
+    def queue_size(self) -> int:
+        return self._frame_queue.qsize()
 
-    def _loop(self) -> None:
+    def _open_capture(self) -> cv2.VideoCapture:
+        if self._is_local_file:
+            return cv2.VideoCapture(str(Path(self.source)))
+        return cv2.VideoCapture(self.source, cv2.CAP_FFMPEG)
+
+    def _run_loop(self) -> None:
+        backoff = self.min_backoff_sec
+        sample_interval = 1.0 / self.target_fps
+
         while not self._stop_event.is_set():
-            cap = cv2.VideoCapture(self.rtsp_url, cv2.CAP_FFMPEG)
+            cap = self._open_capture()
             if not cap.isOpened():
-                logger.warning("RTSP open failed for %s; retrying in %.1fs", self.rtsp_url, self.reconnect_delay_sec)
+                self.reconnect_count += 1
+                logger.warning(
+                    "Stream open failed for %s; reconnecting in %.1fs (attempt %d)",
+                    self.source,
+                    backoff,
+                    self.reconnect_count,
+                )
                 cap.release()
-                self._stop_event.wait(self.reconnect_delay_sec)
+                self._stop_event.wait(backoff)
+                backoff = min(self.max_backoff_sec, backoff * 2.0)
                 continue
 
-            logger.info("Connected to RTSP stream: %s", self.rtsp_url)
+            logger.info("Connected to stream source: %s (target_fps=%.1f)", self.source, self.target_fps)
+            backoff = self.min_backoff_sec
+            last_emit_mono = 0.0
+            last_ok_mono = time.monotonic()
+
             try:
                 while not self._stop_event.is_set():
                     ok, frame = cap.read()
+                    now_mono = time.monotonic()
+
                     if not ok or frame is None:
-                        logger.warning("RTSP frame read failed for %s; reconnecting...", self.rtsp_url)
-                        break
-                    self._put_drop_oldest((time.time(), frame))
+                        if self._is_local_file:
+                            cap.set(cv2.CAP_PROP_POS_FRAMES, 0)
+                            ok_loop, frame_loop = cap.read()
+                            if ok_loop and frame_loop is not None:
+                                frame = frame_loop
+                            else:
+                                break
+                        else:
+                            if (now_mono - last_ok_mono) >= self.watchdog_timeout_sec:
+                                logger.warning("Frozen-stream watchdog triggered for %s", self.source)
+                            else:
+                                logger.warning("Frame read failed for %s; reconnecting", self.source)
+                            break
+
+                    last_ok_mono = now_mono
+                    if (now_mono - last_emit_mono) >= sample_interval:
+                        self.push_frame(frame, time.time())
+                        last_emit_mono = now_mono
+                    elif self._is_local_file:
+                        # Pace local demo MP4 playback smoothly
+                        self._stop_event.wait(min(0.02, sample_interval * 0.25))
             finally:
                 cap.release()
-            self._stop_event.wait(self.reconnect_delay_sec)
+
+            if not self._stop_event.is_set():
+                self.reconnect_count += 1
+                self._stop_event.wait(backoff)
+                backoff = min(self.max_backoff_sec, backoff * 2.0)

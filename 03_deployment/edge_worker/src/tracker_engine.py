@@ -1,46 +1,86 @@
-"""YOLO26 + ByteTrack per-stream detection and multi-object tracking wrapper."""
+"""Lazy-loading YOLO26 + ByteTrack per-stream detection & tracking wrapper.
+
+Importing this module never initializes CUDA or loads PyTorch weights until track_frame() is called.
+"""
 
 from __future__ import annotations
 
+import os
 from dataclasses import dataclass
-from typing import Optional
+from typing import Any, Optional
 
 import numpy as np
+
+CANONICAL_CLASSES: dict[int, str] = {
+    0: "person",
+    1: "head",
+    2: "face",
+    3: "hands",
+    4: "foot",
+    5: "safety_glasses",
+    6: "gloves",
+    7: "safety_shoes",
+    8: "apron_coat",
+    9: "helmet",
+    10: "earmuffs",
+    11: "no_apron",
+}
 
 
 @dataclass(frozen=True)
 class Detection:
     class_id: int
     class_name: str
-    confidence: float
-    xyxy: tuple[float, float, float, float]
+    conf: float
+    bbox_xyxy: tuple[float, float, float, float]
     track_id: Optional[int] = None
 
 
-class TrackerEngine:
-    """Runs YOLO26 with ByteTrack persistence on frames from a single camera stream."""
+class PPETrackerEngine:
+    """Independent per-camera Ultralytics YOLO26 + ByteTrack engine with lazy weight loading."""
 
-    def __init__(self, weights_path: str, conf: float = 0.35, imgsz: int = 640) -> None:
-        from ultralytics import YOLO
-
-        self.model = YOLO(weights_path)
+    def __init__(
+        self,
+        weights_path: str | None = None,
+        conf: float = 0.35,
+        imgsz: int = 640,
+        device: str | int | None = None,
+        tracker_cfg: str = "bytetrack.yaml",
+    ) -> None:
+        self.weights_path = weights_path or os.environ.get(
+            "MODEL_WEIGHTS_PATH", "/app/weights/universal_best.pt"
+        )
         self.conf = conf
         self.imgsz = imgsz
+        self.device = device
+        self.tracker_cfg = tracker_cfg
+        self._model: Any = None
+
+    def _ensure_loaded(self) -> Any:
+        if self._model is None:
+            from ultralytics import YOLO
+
+            self._model = YOLO(self.weights_path, task="detect")
+        return self._model
 
     def track_frame(self, frame: np.ndarray) -> list[Detection]:
-        results = self.model.track(
-            frame,
-            persist=True,
-            tracker="bytetrack.yaml",
-            conf=self.conf,
-            imgsz=self.imgsz,
-            verbose=False,
-        )
+        model = self._ensure_loaded()
+        kwargs: dict[str, Any] = {
+            "persist": True,
+            "tracker": self.tracker_cfg,
+            "conf": self.conf,
+            "imgsz": self.imgsz,
+            "verbose": False,
+        }
+        if self.device is not None:
+            kwargs["device"] = self.device
+
+        results = model.track(frame, **kwargs)
         if not results:
             return []
 
         res = results[0]
-        names = res.names or {}
+        names = getattr(res, "names", None) or CANONICAL_CLASSES
         boxes = res.boxes
         if boxes is None or len(boxes) == 0:
             return []
@@ -48,16 +88,22 @@ class TrackerEngine:
         xyxys = boxes.xyxy.cpu().numpy()
         confs = boxes.conf.cpu().numpy()
         clss = boxes.cls.cpu().numpy().astype(int)
-        ids = boxes.id.cpu().numpy().astype(int) if boxes.id is not None else [None] * len(clss)
+        ids = (
+            boxes.id.cpu().numpy().astype(int)
+            if boxes.id is not None
+            else [None] * len(clss)
+        )
 
         detections: list[Detection] = []
-        for xyxy, conf, cls_id, tid in zip(xyxys, confs, clss, ids):
+        for xyxy, conf_val, cid, tid in zip(xyxys, confs, clss, ids):
+            cid_int = int(cid)
+            cname = str(names.get(cid_int, CANONICAL_CLASSES.get(cid_int, f"class_{cid_int}")))
             detections.append(
                 Detection(
-                    class_id=int(cls_id),
-                    class_name=str(names.get(int(cls_id), f"class_{cls_id}")),
-                    confidence=float(conf),
-                    xyxy=(float(xyxy[0]), float(xyxy[1]), float(xyxy[2]), float(xyxy[3])),
+                    class_id=cid_int,
+                    class_name=cname,
+                    conf=float(conf_val),
+                    bbox_xyxy=(float(xyxy[0]), float(xyxy[1]), float(xyxy[2]), float(xyxy[3])),
                     track_id=int(tid) if tid is not None else None,
                 )
             )

@@ -19,6 +19,7 @@ BACKEND_URL = (
     or os.environ.get("SAFETY_API_URL")
     or "http://localhost:8000"
 ).rstrip("/")
+EDGE_PREVIEW_URL = os.environ.get("EDGE_PREVIEW_URL", "http://localhost:8001").rstrip("/")
 
 st.set_page_config(
     page_title="Manufacturing Lab PPE Compliance Monitor",
@@ -271,6 +272,7 @@ with tab_overview:
                 cooldown = cam.get("cooldown_sec", 60)
                 cam_events = stats.get("by_camera", {}).get(cam_id, 0)
 
+                preview_src = f"{EDGE_PREVIEW_URL}/stream/{cam_id}"
                 st.markdown(
                     f"""
                     <div class="surface-panel">
@@ -278,9 +280,14 @@ with tab_overview:
                             <strong style="font-size:1.02rem;color:#0F172A;">{cam_name}</strong>
                             <span class="badge badge-ok">{cam_id}</span>
                         </div>
-                        <div class="camera-preview-slot">
-                            <div style="font-weight:600;color:#F8FAFC;">RTSP / MJPEG Preview Slot (Step 5 Ready)</div>
-                            <div style="font-size:0.78rem;margin-top:4px;color:#94A3B8;">Source: {rtsp_url}</div>
+                        <div class="camera-preview-slot" style="overflow:hidden;position:relative;">
+                            <img src="{preview_src}" alt="Anonymized live preview for {cam_id}"
+                                 style="width:100%;height:100%;object-fit:cover;display:block;"
+                                 onerror="this.style.display='none';this.nextElementSibling.style.display='flex';" />
+                            <div style="display:none;flex-direction:column;align-items:center;justify-content:center;padding:0.75rem;text-align:center;">
+                                <div style="font-weight:600;color:#F8FAFC;">Edge Worker Preview Offline</div>
+                                <div style="font-size:0.78rem;margin-top:4px;color:#94A3B8;">Stream: {preview_src} | RTSP: {rtsp_url}</div>
+                            </div>
                         </div>
                         <div style="margin-bottom:0.45rem;">{ppe_badges}</div>
                         <div class="tabular" style="font-size:0.8rem;color:#475569;">

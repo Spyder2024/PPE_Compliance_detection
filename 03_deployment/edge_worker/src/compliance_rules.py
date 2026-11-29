@@ -1,43 +1,58 @@
-"""Anatomical IoA (Head/Torso/Hands/Feet) + Polygon ROI + 2.0s 75% Sliding-Window Hysteresis."""
+"""Deterministic Spatial-Temporal PPE Compliance Engine.
+
+Uses canonical 12-class taxonomy:
+  0: person, 1: head, 2: face, 3: hands, 4: foot, 5: safety_glasses,
+  6: gloves, 7: safety_shoes, 8: apron_coat, 9: helmet, 10: earmuffs, 11: no_apron
+"""
 
 from __future__ import annotations
 
 from collections import deque
 from dataclasses import dataclass
-from typing import Iterable
+from typing import Iterable, Sequence
 
 import cv2
 import numpy as np
 
 from .tracker_engine import Detection
 
-# Anatomical sub-regions of a person box: (y_start_frac, y_end_frac)
+# Anatomical sub-regions of a person box as (y_start_frac, y_end_frac):
+#   Head/Face: top 25% (0.00 - 0.25)
+#   Torso:     middle 45% (0.25 - 0.70)
+#   Feet:      bottom 20% (0.80 - 1.00)
+#   Hands:     arms/hands band (0.25 - 0.80)
 ANATOMICAL_ZONES: dict[str, tuple[float, float]] = {
-    "helmet": (0.00, 0.30),          # Head
-    "safety_glasses": (0.05, 0.30),  # Head / Face
-    "face_mask": (0.08, 0.32),       # Head / Face
-    "ear_muffs": (0.05, 0.30),       # Head
-    "safety_vest": (0.20, 0.70),     # Torso
-    "lab_coat": (0.18, 0.85),        # Torso / Upper legs
-    "gloves": (0.30, 0.80),          # Hands / Arms
-    "safety_shoes": (0.75, 1.00),    # Feet
+    "safety_glasses": (0.00, 0.25),
+    "helmet": (0.00, 0.25),
+    "earmuffs": (0.00, 0.25),
+    "apron_coat": (0.25, 0.70),
+    "no_apron": (0.25, 0.70),
+    "gloves": (0.25, 0.80),
+    "safety_shoes": (0.80, 1.00),
+}
+
+EXPLICIT_NEGATIVE_FOR: dict[str, str] = {
+    "apron_coat": "no_apron",
 }
 
 
 @dataclass(frozen=True)
-class ViolationEvent:
-    track_id: int
-    person_xyxy: tuple[float, float, float, float]
-    missing_ppe: list[str]
+class ConfirmedViolation:
+    camera_id: str
+    track_id: str
+    violation_type: str
     confidence: float
+    duration_sec: float
     hysteresis_ratio: float
+    person_bbox: tuple[float, float, float, float]
+    severity: str = "WARNING"
 
 
-def intersection_over_area(
+def compute_ioa(
     ppe_box: tuple[float, float, float, float],
     zone_box: tuple[float, float, float, float],
 ) -> float:
-    """Compute IoA = Area(ppe ∩ zone) / Area(ppe)."""
+    """Compute Intersection-over-Area: Area(ppe ∩ zone) / Area(ppe)."""
     ix1 = max(ppe_box[0], zone_box[0])
     iy1 = max(ppe_box[1], zone_box[1])
     ix2 = min(ppe_box[2], zone_box[2])
@@ -47,97 +62,146 @@ def intersection_over_area(
     return (inter / ppe_area) if ppe_area > 0.0 else 0.0
 
 
-def anatomical_subbox(
-    person_xyxy: tuple[float, float, float, float], ppe_class: str
+def anatomical_zone_box(
+    person_bbox: tuple[float, float, float, float], ppe_class: str
 ) -> tuple[float, float, float, float]:
-    x1, y1, x2, y2 = person_xyxy
-    h = y2 - y1
+    x1, y1, x2, y2 = person_bbox
+    h = max(0.0, y2 - y1)
     yf1, yf2 = ANATOMICAL_ZONES.get(ppe_class, (0.0, 1.0))
     return (x1, y1 + h * yf1, x2, y1 + h * yf2)
 
 
 class ComplianceRuleEngine:
-    """Evaluates per-track PPE compliance inside a polygon hazard ROI with temporal hysteresis."""
+    """Evaluates per-track PPE compliance with Polygon ROI, Anatomical IoA, Hysteresis, and Cooldown."""
 
     def __init__(
         self,
+        camera_id: str,
         required_ppe: Iterable[str],
-        roi_polygon_norm: list[list[float]],
+        roi_polygon: Sequence[Sequence[float]] | None = None,
         window_sec: float = 2.0,
-        violation_ratio: float = 0.75,
-        ioa_threshold: float = 0.35,
-        cooldown_sec: float = 30.0,
+        min_ratio: float = 0.75,
+        min_samples: int = 4,
+        ioa_threshold: float = 0.30,
+        cooldown_sec: float = 60.0,
     ) -> None:
+        self.camera_id = camera_id
         self.required_ppe = list(required_ppe)
-        self.roi_polygon_norm = roi_polygon_norm
-        self.window_sec = window_sec
-        self.violation_ratio = violation_ratio
-        self.ioa_threshold = ioa_threshold
-        self.cooldown_sec = cooldown_sec
-        self._history: dict[int, deque[tuple[float, list[str]]]] = {}
-        self._last_alert_ts: dict[int, float] = {}
+        self.roi_polygon = [list(pt) for pt in (roi_polygon or [])]
+        self.window_sec = float(window_sec)
+        self.min_ratio = float(min_ratio)
+        self.min_samples = int(min_samples)
+        self.ioa_threshold = float(ioa_threshold)
+        self.cooldown_sec = float(cooldown_sec)
 
-    def _in_hazard_roi(
-        self, person_xyxy: tuple[float, float, float, float], frame_w: int, frame_h: int
+        # Key: (camera_id, track_id_str, violation_type) -> deque[(timestamp_s, is_violating)]
+        self._windows: dict[tuple[str, str, str], deque[tuple[float, bool]]] = {}
+        self._last_alert_ts: dict[tuple[str, str, str], float] = {}
+
+    def is_in_roi(
+        self, person_bbox: tuple[float, float, float, float], frame_w: int, frame_h: int
     ) -> bool:
-        if not self.roi_polygon_norm:
+        """Check whether person foot centroid (cx, y2) is inside normalized roi_polygon."""
+        if not self.roi_polygon:
             return True
         poly = np.array(
-            [[int(pt[0] * frame_w), int(pt[1] * frame_h)] for pt in self.roi_polygon_norm],
+            [[int(round(pt[0] * frame_w)), int(round(pt[1] * frame_h))] for pt in self.roi_polygon],
             dtype=np.int32,
         )
-        # Foot-center point of the person bounding box
-        cx = (person_xyxy[0] + person_xyxy[2]) * 0.5
-        cy = person_xyxy[3]
-        return cv2.pointPolygonTest(poly, (cx, cy), False) >= 0
+        foot_cx = (person_bbox[0] + person_bbox[2]) * 0.5
+        foot_y2 = person_bbox[3]
+        return cv2.pointPolygonTest(poly, (float(foot_cx), float(foot_y2)), False) >= 0
+
+    def check_person_missing_ppe(
+        self, person: Detection, detections: Sequence[Detection]
+    ) -> list[str]:
+        """Return list of missing required PPE items for a single person using Anatomical IoA."""
+        missing: list[str] = []
+        for req in self.required_ppe:
+            zone = anatomical_zone_box(person.bbox_xyxy, req)
+            has_ppe = any(
+                d.class_name == req and compute_ioa(d.bbox_xyxy, zone) >= self.ioa_threshold
+                for d in detections
+            )
+            if has_ppe:
+                continue
+
+            # If explicit negative class exists (e.g. no_apron), it reinforces missing status
+            neg_cls = EXPLICIT_NEGATIVE_FOR.get(req)
+            if neg_cls:
+                neg_zone = anatomical_zone_box(person.bbox_xyxy, neg_cls)
+                _explicit_neg = any(
+                    d.class_name == neg_cls and compute_ioa(d.bbox_xyxy, neg_zone) >= self.ioa_threshold
+                    for d in detections
+                )
+                if _explicit_neg or not has_ppe:
+                    missing.append(req)
+            else:
+                missing.append(req)
+        return missing
 
     def evaluate(
         self,
-        detections: list[Detection],
+        detections: Sequence[Detection],
         timestamp_s: float,
         frame_shape: tuple[int, int],
-    ) -> list[ViolationEvent]:
-        frame_h, frame_w = frame_shape
-        persons = [d for d in detections if d.class_name == "person" and d.track_id is not None]
-        ppe_items = [d for d in detections if d.class_name in self.required_ppe]
+    ) -> tuple[list[ConfirmedViolation], dict[str, list[str]]]:
+        """Evaluate all tracked persons in a frame.
 
-        events: list[ViolationEvent] = []
+        Returns:
+            (confirmed_violations, per_track_missing_map)
+        """
+        frame_h, frame_w = frame_shape
+        persons = [
+            d
+            for d in detections
+            if (d.class_id == 0 or d.class_name == "person") and d.track_id is not None
+        ]
+
+        confirmed: list[ConfirmedViolation] = []
+        per_track_missing: dict[str, list[str]] = {}
+
         for person in persons:
-            assert person.track_id is not None
-            if not self._in_hazard_roi(person.xyxy, frame_w, frame_h):
+            track_label = f"Track_{person.track_id}"
+            if not self.is_in_roi(person.bbox_xyxy, frame_w, frame_h):
                 continue
 
-            missing: list[str] = []
+            missing_now = self.check_person_missing_ppe(person, detections)
+            per_track_missing[track_label] = missing_now
+            missing_set = set(missing_now)
+
             for req in self.required_ppe:
-                zone = anatomical_subbox(person.xyxy, req)
-                matched = any(
-                    intersection_over_area(item.xyxy, zone) >= self.ioa_threshold
-                    for item in ppe_items
-                    if item.class_name == req
-                )
-                if not matched:
-                    missing.append(req)
+                vtype = f"missing_{req}"
+                key = (self.camera_id, track_label, vtype)
+                is_violating = req in missing_set
 
-            buf = self._history.setdefault(person.track_id, deque())
-            buf.append((timestamp_s, missing))
-            while buf and (timestamp_s - buf[0][0]) > self.window_sec:
-                buf.popleft()
+                buf = self._windows.setdefault(key, deque())
+                buf.append((timestamp_s, is_violating))
+                while buf and (timestamp_s - buf[0][0]) > self.window_sec:
+                    buf.popleft()
 
-            span = (buf[-1][0] - buf[0][0]) if len(buf) >= 2 else 0.0
-            viol_frames = sum(1 for _, m in buf if len(m) > 0)
-            ratio = viol_frames / len(buf) if buf else 0.0
+                if len(buf) < self.min_samples:
+                    continue
 
-            if span >= self.window_sec * 0.5 and ratio >= self.violation_ratio and missing:
-                last_ts = self._last_alert_ts.get(person.track_id, -1e9)
-                if (timestamp_s - last_ts) >= self.cooldown_sec:
-                    self._last_alert_ts[person.track_id] = timestamp_s
-                    events.append(
-                        ViolationEvent(
-                            track_id=person.track_id,
-                            person_xyxy=person.xyxy,
-                            missing_ppe=missing,
-                            confidence=person.confidence,
-                            hysteresis_ratio=round(ratio, 3),
+                span = buf[-1][0] - buf[0][0]
+                ratio = sum(1 for _, flag in buf if flag) / len(buf)
+
+                if span >= (self.window_sec * 0.5) and ratio >= self.min_ratio and is_violating:
+                    last_ts = self._last_alert_ts.get(key, -1e12)
+                    if (timestamp_s - last_ts) >= self.cooldown_sec:
+                        self._last_alert_ts[key] = timestamp_s
+                        severity = "CRITICAL" if req in {"helmet", "safety_glasses"} else "WARNING"
+                        confirmed.append(
+                            ConfirmedViolation(
+                                camera_id=self.camera_id,
+                                track_id=track_label,
+                                violation_type=vtype,
+                                confidence=round(person.conf, 4),
+                                duration_sec=round(max(span, 0.1), 2),
+                                hysteresis_ratio=round(ratio, 3),
+                                person_bbox=person.bbox_xyxy,
+                                severity=severity,
+                            )
                         )
-                    )
-        return events
+
+        return confirmed, per_track_missing
