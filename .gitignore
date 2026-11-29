@@ -53,6 +53,8 @@ runs/
 !03_deployment/storage/evidence/.gitkeep
 !03_deployment/storage/evidence/cleanup_retention.py
 03_deployment/storage/*.jsonl
+03_deployment/storage/*.mp4
+*.mp4
 *.db
 *.db-wal
 *.db-shm

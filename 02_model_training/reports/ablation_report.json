@@ -1,0 +1,67 @@
+{
+  "generated_at_utc": "2026-11-29T18:33:18.682410+00:00",
+  "weights": "02_model_training/weights/universal_best.pt",
+  "sequence": {
+    "source_type": "synthesized_from_held_out_test_set",
+    "test_images_dir": "01_dataset/merged/images/test",
+    "total_frames": 600,
+    "fps": 5.0,
+    "duration_sec": 120.0,
+    "sustained_violation_segments": 6,
+    "brief_flicker_segments": 6,
+    "occlusion_pattern": "1-frame occlusion every 10 frames (frames 10, 20, 30, 40) in sustained segments",
+    "required_ppe": [
+      "safety_glasses",
+      "apron_coat",
+      "safety_shoes"
+    ],
+    "violation_clip_files": [
+      "lab_Chemical-Laboratory-Technology_mp4-0061_jpg.rf.65db1aed2b7c44cb002f45b858775af9.jpg",
+      "lab_Chemical-Technician-Career-Video_mp4-0027_jpg.rf.5914ba114012f13ebdf241194ef88ccc.jpg",
+      "lab_Chemical-Technician-Career-Video_mp4-0066_jpg.rf.45c186fb061a7a11d13dab789960f3fc.jpg",
+      "lab_Chemical-Technician-Career-Video_mp4-0072_jpg.rf.87a2f4cd717077ff07603f676cc92b17.jpg",
+      "lab_Chemical-Technician-Career-Video_mp4-0073_jpg.rf.7f852af6b9d67dd12ba1b32fd47ca63b.jpg",
+      "lab_Chemical-Technician-Career-Video_mp4-0076_jpg.rf.53676bdae8cabaa8edd11f55b792eb35.jpg"
+    ],
+    "flicker_clip_files": [
+      "sh17_pexels-photo-4732346.jpeg",
+      "sh17_pexels-photo-5845961.jpeg",
+      "sh17_pexels-photo-8976842.jpeg",
+      "lab_Chemical-Laboratory-Technology_mp4-0076_jpg.rf.787e00d0a26c7ed5a3cf168480c41216.jpg",
+      "lab_Chemical-Technician-Career-Video_mp4-0081_jpg.rf.5a5f65530e148eb33bd4b78695600b0a.jpg",
+      "lab_Chemical-Technician-Career-Video_mp4-0081_jpg.rf.d0fbca10920d99d3dfa38c4b79339bd1.jpg"
+    ]
+  },
+  "results": [
+    {
+      "config": "Config 1 (Baseline: Raw YOLO26)",
+      "total_emitted_alerts": 2616,
+      "flicker_duplicate_false_alerts": 2610,
+      "sustained_segments_detected": 6,
+      "sustained_segments_total": 6,
+      "sustained_detection_rate_pct": 100.0,
+      "mean_latency_ms": 41.2,
+      "alert_reduction_vs_baseline_pct": 0.0
+    },
+    {
+      "config": "Config 2 (Mid-Sem: ByteTrack + Centroid + 15-Frame Counter)",
+      "total_emitted_alerts": 338,
+      "flicker_duplicate_false_alerts": 334,
+      "sustained_segments_detected": 4,
+      "sustained_segments_total": 6,
+      "sustained_detection_rate_pct": 66.7,
+      "mean_latency_ms": 47.39,
+      "alert_reduction_vs_baseline_pct": 87.08
+    },
+    {
+      "config": "Config 3 (Final: ByteTrack + Anatomical IoA + 2.0s 75% Hysteresis + 60s Cooldown)",
+      "total_emitted_alerts": 46,
+      "flicker_duplicate_false_alerts": 36,
+      "sustained_segments_detected": 4,
+      "sustained_segments_total": 6,
+      "sustained_detection_rate_pct": 66.7,
+      "mean_latency_ms": 48.04,
+      "alert_reduction_vs_baseline_pct": 98.24
+    }
+  ]
+}
