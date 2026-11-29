@@ -1,0 +1,39 @@
+# Automatic HTTPS / WSS Reverse Proxy for Method 2 (Online Cloud Server)
+# Set DOMAIN in .env (e.g. DOMAIN=ppe.your-lab.org). Defaults to localhost with local TLS.
+
+{$DOMAIN:localhost} {
+	encode gzip
+
+	# Safety API (REST + WebSocket + Observability)
+	handle /api/* {
+		reverse_proxy safety-api:8000
+	}
+	handle /ws/events {
+		reverse_proxy safety-api:8000
+	}
+	handle /health {
+		reverse_proxy safety-api:8000
+	}
+	handle /metrics {
+		reverse_proxy safety-api:8000
+	}
+
+	# Edge Worker (Authenticated Cloud Camera Ingest WSS + Anonymized MJPEG Preview)
+	handle /ws/ingest/* {
+		reverse_proxy edge-worker:8001 {
+			flush_interval -1
+		}
+	}
+	handle /stream/* {
+		reverse_proxy edge-worker:8001 {
+			flush_interval -1
+		}
+	}
+
+	# Thin Monitoring Dashboard (Streamlit + WebSocket support)
+	handle {
+		reverse_proxy dashboard:8501 {
+			flush_interval -1
+		}
+	}
+}

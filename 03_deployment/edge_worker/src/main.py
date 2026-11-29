@@ -1,23 +1,25 @@
-"""Edge Vision Worker: RTSP/MP4 -> YOLO26+ByteTrack -> Anatomical IoA & Hysteresis -> Privacy Blur -> API + MJPEG."""
+"""Edge Vision Worker: Dual-Mode (local RTSP/MP4 OR cloud WS ingest) -> YOLO26+ByteTrack -> Compliance -> Privacy Blur -> API + MJPEG."""
 
 from __future__ import annotations
 
 import asyncio
+import hmac
 import json
 import logging
 import os
+import queue
 import threading
 import time
 from datetime import datetime, timezone
 from pathlib import Path
-from typing import Any, Iterator
+from typing import Any, Callable, Iterator
 
 import cv2
 import httpx
 import numpy as np
 import uvicorn
 import yaml
-from fastapi import FastAPI, HTTPException
+from fastapi import FastAPI, HTTPException, WebSocket, WebSocketDisconnect
 from fastapi.responses import StreamingResponse
 
 from .compliance_rules import ComplianceRuleEngine, ConfirmedViolation
@@ -37,6 +39,14 @@ DEFAULT_RETRY_QUEUE = DEPLOYMENT_ROOT / "storage" / "retry_queue.jsonl"
 def _auth_headers() -> dict[str, str]:
     api_key = os.environ.get("INTERNAL_API_KEY", "").strip()
     return {"X-API-Key": api_key} if api_key else {}
+
+
+def _verify_ws_api_key(ws: WebSocket) -> bool:
+    expected = os.environ.get("INTERNAL_API_KEY", "").strip()
+    if not expected:
+        return True
+    provided = (ws.headers.get("x-api-key") or "").strip()
+    return bool(provided) and hmac.compare_digest(provided, expected)
 
 
 class DiskRetryQueue:
@@ -63,10 +73,8 @@ class DiskRetryQueue:
                 else []
             )
             existing.append(encoded)
-            # Enforce drop-oldest entry cap
             if len(existing) > self.max_entries:
                 existing = existing[-self.max_entries :]
-            # Enforce drop-oldest byte cap
             while len(existing) > 1 and (sum(len(ln) + 1 for ln in existing) > self.max_bytes):
                 existing.pop(0)
             self.queue_path.write_text("\n".join(existing) + "\n", encoding="utf-8")
@@ -111,24 +119,92 @@ class DiskRetryQueue:
         return flushed
 
 
-# Shared anonymized JPEG frames for MJPEG live preview (port 8001)
+class CloudIngestBuffer:
+    """Per-camera maxsize=1 drop-oldest frame buffer for Method 2 WebSocket ingest."""
+
+    def __init__(self, camera_id: str) -> None:
+        self.camera_id = camera_id
+        self._queue: queue.Queue[tuple[float, np.ndarray]] = queue.Queue(maxsize=1)
+        self.remote_connected: bool = False
+        self.dropped_frames: int = 0
+        self.ingest_fps: float = 0.0
+        self.network_latency_ms: float = 0.0
+        self._last_rx_ts: float = 0.0
+
+    def push_frame(self, frame: np.ndarray, rx_ts: float | None = None) -> None:
+        now = rx_ts if rx_ts is not None else time.time()
+        if self._last_rx_ts > 0.0:
+            dt = max(now - self._last_rx_ts, 1e-3)
+            inst_fps = 1.0 / dt
+            self.ingest_fps = round(0.7 * self.ingest_fps + 0.3 * inst_fps, 2) if self.ingest_fps > 0 else round(inst_fps, 2)
+        self._last_rx_ts = now
+
+        while self._queue.full():
+            try:
+                self._queue.get_nowait()
+                self.dropped_frames += 1
+            except queue.Empty:
+                break
+        try:
+            self._queue.put_nowait((now, frame))
+        except queue.Full:
+            pass
+
+    def read(self, timeout: float = 1.0) -> tuple[float, np.ndarray] | None:
+        try:
+            return self._queue.get(timeout=timeout)
+        except queue.Empty:
+            return None
+
+
+# Shared runtime state for preview server (port 8001) and cloud WebSocket ingest
 _latest_jpegs: dict[str, bytes] = {}
 _jpegs_lock = threading.Lock()
+_ingest_buffers: dict[str, CloudIngestBuffer] = {}
+_ingest_lock = threading.Lock()
+_cloud_frame_hook: Callable[[str, np.ndarray, float], None] | None = None
+
 _worker_stats: dict[str, Any] = {
+    "deployment_mode": "local",
     "fps": 0.0,
     "inference_latency_ms": 0.0,
     "dropped_frames": 0,
     "active_streams": 0,
+    "ingest_cameras": {},
 }
 
-preview_app = FastAPI(title="Edge Worker Anonymized MJPEG Preview", version="1.0.0")
+preview_app = FastAPI(title="Edge Worker Anonymized Preview & Cloud Ingest", version="2.0.0")
+
+
+def get_or_create_ingest_buffer(camera_id: str) -> CloudIngestBuffer:
+    with _ingest_lock:
+        buf = _ingest_buffers.get(camera_id)
+        if buf is None:
+            buf = CloudIngestBuffer(camera_id)
+            _ingest_buffers[camera_id] = buf
+        return buf
 
 
 @preview_app.get("/health")
 def preview_health() -> dict[str, Any]:
     with _jpegs_lock:
         streams = sorted(_latest_jpegs.keys())
-    return {"status": "ok", "active_preview_streams": streams, **_worker_stats}
+    with _ingest_lock:
+        ingest_info = {
+            cid: {
+                "remote_connected": b.remote_connected,
+                "ingest_fps": b.ingest_fps,
+                "network_latency_ms": b.network_latency_ms,
+                "dropped_frames": b.dropped_frames,
+            }
+            for cid, b in _ingest_buffers.items()
+        }
+    return {
+        "status": "ok",
+        "active_preview_streams": streams,
+        **_worker_stats,
+        "ingest_cameras": ingest_info,
+    }
 
 
 def _mjpeg_generator(camera_id: str) -> Iterator[bytes]:
@@ -152,6 +228,37 @@ def mjpeg_stream(camera_id: str) -> StreamingResponse:
         _mjpeg_generator(camera_id),
         media_type="multipart/x-mixed-replace; boundary=frame",
     )
+
+
+@preview_app.websocket("/ws/ingest/{camera_id}")
+async def ws_ingest_camera(ws: WebSocket, camera_id: str) -> None:
+    """Method 2 Cloud Ingest: receives binary JPEG frames from remote lab capture agent."""
+    if not _verify_ws_api_key(ws):
+        await ws.close(code=1008, reason="Invalid or missing X-API-Key")
+        return
+
+    await ws.accept()
+    buf = get_or_create_ingest_buffer(camera_id)
+    buf.remote_connected = True
+    logger.info("Remote capture agent connected on /ws/ingest/%s", camera_id)
+
+    try:
+        while True:
+            t_rx0 = time.perf_counter()
+            raw_bytes = await ws.receive_bytes()
+            arr = np.frombuffer(raw_bytes, dtype=np.uint8)
+            frame = cv2.imdecode(arr, cv2.IMREAD_COLOR)
+            if frame is None:
+                continue
+            buf.network_latency_ms = round((time.perf_counter() - t_rx0) * 1000.0, 2)
+            rx_ts = time.time()
+            buf.push_frame(frame, rx_ts=rx_ts)
+            if _cloud_frame_hook is not None:
+                _cloud_frame_hook(camera_id, frame, rx_ts)
+    except WebSocketDisconnect:
+        logger.info("Remote capture agent disconnected from /ws/ingest/%s", camera_id)
+    finally:
+        buf.remote_connected = False
 
 
 def render_annotated_preview(
@@ -234,22 +341,32 @@ def _save_anonymized_evidence(
     return filename
 
 
-async def run_camera_loop(
-    cam_cfg: dict[str, Any],
-    weights_path: str,
-    api_url: str,
-    evidence_dir: Path,
-    retry_queue: DiskRetryQueue,
-    telemetry_bucket: dict[str, dict[str, float]],
-) -> None:
-    camera_id = str(cam_cfg["camera_id"])
-    source = str(cam_cfg.get("rtsp_url") or cam_cfg.get("source"))
-    target_fps = float(cam_cfg.get("target_fps", 4.0))
-    roi_polygon = cam_cfg.get("roi_polygon") or cam_cfg.get("hazard_roi_polygon") or []
+def process_frame_sync(
+    camera_id: str,
+    frame: np.ndarray,
+    ts: float,
+    tracker: Any,
+    rules: ComplianceRuleEngine,
+    roi_polygon: list[list[float]],
+) -> tuple[list[ConfirmedViolation], np.ndarray, float]:
+    """Shared deterministic hot path used identically by Method 1 (local) and Method 2 (cloud)."""
+    t0 = time.perf_counter()
+    detections = tracker.track_frame(frame)
+    infer_ms = (time.perf_counter() - t0) * 1000.0
 
-    reader = RTSPStreamReader(source=source, target_fps=target_fps)
-    reader.start()
-    tracker = PPETrackerEngine(weights_path=weights_path)
+    violations, per_track_missing = rules.evaluate(detections, ts, frame.shape[:2])
+    blurred = anonymize_frame(frame, detections)
+    preview = render_annotated_preview(blurred, detections, roi_polygon, per_track_missing)
+    ok_enc, buf = cv2.imencode(".jpg", preview, [int(cv2.IMWRITE_JPEG_QUALITY), 75])
+    if ok_enc:
+        with _jpegs_lock:
+            _latest_jpegs[camera_id] = buf.tobytes()
+    return violations, blurred, infer_ms
+
+
+def _build_rules(cam_cfg: dict[str, Any]) -> tuple[ComplianceRuleEngine, list[list[float]]]:
+    camera_id = str(cam_cfg["camera_id"])
+    roi_polygon = cam_cfg.get("roi_polygon") or cam_cfg.get("hazard_roi_polygon") or []
     rules = ComplianceRuleEngine(
         camera_id=camera_id,
         required_ppe=cam_cfg.get("required_ppe", []),
@@ -259,9 +376,52 @@ async def run_camera_loop(
         min_samples=int(cam_cfg.get("min_samples", 4)),
         cooldown_sec=float(cam_cfg.get("cooldown_sec", 60.0)),
     )
+    return rules, roi_polygon
+
+
+async def _dispatch_violations(
+    client: httpx.AsyncClient,
+    api_url: str,
+    blurred: np.ndarray,
+    evidence_dir: Path,
+    violations: list[ConfirmedViolation],
+    retry_queue: DiskRetryQueue,
+) -> None:
+    for viol in violations:
+        snap_name = await asyncio.to_thread(_save_anonymized_evidence, blurred, evidence_dir, viol)
+        payload = {
+            "camera_id": viol.camera_id,
+            "track_id": viol.track_id,
+            "violation_type": viol.violation_type,
+            "confidence": viol.confidence,
+            "duration_sec": viol.duration_sec,
+            "snapshot_filename": snap_name,
+            "severity": viol.severity,
+            "created_at": datetime.now(timezone.utc).isoformat(),
+        }
+        await _emit_or_queue(client, api_url, payload, retry_queue)
+
+
+async def run_camera_loop(
+    cam_cfg: dict[str, Any],
+    weights_path: str,
+    api_url: str,
+    evidence_dir: Path,
+    retry_queue: DiskRetryQueue,
+    telemetry_bucket: dict[str, dict[str, float]],
+) -> None:
+    """Method 1 (local): reads RTSP/webcam/MP4 via RTSPStreamReader."""
+    camera_id = str(cam_cfg["camera_id"])
+    source = str(cam_cfg.get("rtsp_url") or cam_cfg.get("source"))
+    target_fps = float(cam_cfg.get("target_fps", 4.0))
+    rules, roi_polygon = _build_rules(cam_cfg)
+
+    reader = RTSPStreamReader(source=source, target_fps=target_fps)
+    reader.start()
+    tracker = PPETrackerEngine(weights_path=weights_path)
 
     logger.info(
-        "Started edge worker stream '%s' (%s @ %.1f FPS)",
+        "Started LOCAL edge worker stream '%s' (%s @ %.1f FPS)",
         camera_id,
         redact_stream_url(source),
         target_fps,
@@ -276,35 +436,10 @@ async def run_camera_loop(
                     continue
 
                 ts, frame = item
-                t0 = time.perf_counter()
-                detections = await asyncio.to_thread(tracker.track_frame, frame)
-                infer_ms = (time.perf_counter() - t0) * 1000.0
-
-                violations, per_track_missing = rules.evaluate(detections, ts, frame.shape[:2])
-
-                # Always anonymize before saving evidence OR serving MJPEG preview
-                blurred = anonymize_frame(frame, detections)
-                preview = render_annotated_preview(blurred, detections, roi_polygon, per_track_missing)
-                ok_enc, buf = cv2.imencode(".jpg", preview, [int(cv2.IMWRITE_JPEG_QUALITY), 75])
-                if ok_enc:
-                    with _jpegs_lock:
-                        _latest_jpegs[camera_id] = buf.tobytes()
-
-                for viol in violations:
-                    snap_name = await asyncio.to_thread(
-                        _save_anonymized_evidence, blurred, evidence_dir, viol
-                    )
-                    payload = {
-                        "camera_id": viol.camera_id,
-                        "track_id": viol.track_id,
-                        "violation_type": viol.violation_type,
-                        "confidence": viol.confidence,
-                        "duration_sec": viol.duration_sec,
-                        "snapshot_filename": snap_name,
-                        "severity": viol.severity,
-                        "created_at": datetime.now(timezone.utc).isoformat(),
-                    }
-                    await _emit_or_queue(client, api_url, payload, retry_queue)
+                violations, blurred, infer_ms = await asyncio.to_thread(
+                    process_frame_sync, camera_id, frame, ts, tracker, rules, roi_polygon
+                )
+                await _dispatch_violations(client, api_url, blurred, evidence_dir, violations, retry_queue)
 
                 telemetry_bucket[camera_id] = {
                     "fps": min(target_fps, 1000.0 / max(infer_ms, 1.0)),
@@ -313,6 +448,45 @@ async def run_camera_loop(
                 }
         finally:
             reader.stop()
+
+
+async def run_cloud_camera_loop(
+    cam_cfg: dict[str, Any],
+    weights_path: str,
+    api_url: str,
+    evidence_dir: Path,
+    retry_queue: DiskRetryQueue,
+    telemetry_bucket: dict[str, dict[str, float]],
+) -> None:
+    """Method 2 (cloud): consumes frames from CloudIngestBuffer fed by /ws/ingest/{camera_id}."""
+    camera_id = str(cam_cfg["camera_id"])
+    target_fps = float(cam_cfg.get("target_fps", 4.0))
+    rules, roi_polygon = _build_rules(cam_cfg)
+    ingest_buf = get_or_create_ingest_buffer(camera_id)
+    tracker = PPETrackerEngine(weights_path=weights_path)
+
+    logger.info("Started CLOUD ingest worker for '%s' (waiting on /ws/ingest/%s)", camera_id, camera_id)
+
+    async with httpx.AsyncClient() as client:
+        while True:
+            item = await asyncio.to_thread(ingest_buf.read, 1.0)
+            if item is None:
+                await asyncio.sleep(0.1)
+                continue
+
+            ts, frame = item
+            violations, blurred, infer_ms = await asyncio.to_thread(
+                process_frame_sync, camera_id, frame, ts, tracker, rules, roi_polygon
+            )
+            await _dispatch_violations(client, api_url, blurred, evidence_dir, violations, retry_queue)
+
+            telemetry_bucket[camera_id] = {
+                "fps": ingest_buf.ingest_fps or min(target_fps, 1000.0 / max(infer_ms, 1.0)),
+                "inference_ms": infer_ms,
+                "dropped_frames": float(ingest_buf.dropped_frames),
+                "network_latency_ms": ingest_buf.network_latency_ms,
+                "remote_connected": 1.0 if ingest_buf.remote_connected else 0.0,
+            }
 
 
 async def telemetry_reporter(
@@ -358,6 +532,12 @@ def _start_preview_server(port: int) -> None:
 
 
 async def main() -> None:
+    deployment_mode = os.environ.get("DEPLOYMENT_MODE", "local").strip().lower()
+    if deployment_mode not in {"local", "cloud"}:
+        logger.warning("Unknown DEPLOYMENT_MODE='%s'; defaulting to 'local'", deployment_mode)
+        deployment_mode = "local"
+    _worker_stats["deployment_mode"] = deployment_mode
+
     cfg_path = Path(os.environ.get("CAMERAS_CONFIG", str(DEFAULT_CAMERAS_CONFIG)))
     api_url = os.environ.get("SAFETY_API_URL", "http://safety-api:8000")
     evidence_dir = Path(os.environ.get("EVIDENCE_DIR", str(DEFAULT_EVIDENCE_DIR)))
@@ -366,7 +546,11 @@ async def main() -> None:
     preview_port = int(os.environ.get("EDGE_PREVIEW_PORT", "8001"))
 
     _start_preview_server(preview_port)
-    logger.info("Anonymized MJPEG preview server listening on port %d", preview_port)
+    logger.info(
+        "Edge worker preview/ingest server listening on port %d (DEPLOYMENT_MODE=%s)",
+        preview_port,
+        deployment_mode,
+    )
 
     cfg = yaml.safe_load(cfg_path.read_text(encoding="utf-8")) or {}
     cameras = cfg.get("cameras", [])
@@ -377,8 +561,9 @@ async def main() -> None:
     retry_queue = DiskRetryQueue(retry_path)
     telemetry_bucket: dict[str, dict[str, float]] = {}
 
+    runner = run_cloud_camera_loop if deployment_mode == "cloud" else run_camera_loop
     tasks = [
-        run_camera_loop(cam, weights_path, api_url, evidence_dir, retry_queue, telemetry_bucket)
+        runner(cam, weights_path, api_url, evidence_dir, retry_queue, telemetry_bucket)
         for cam in cameras
     ]
     tasks.append(telemetry_reporter(api_url, telemetry_bucket, retry_queue, interval_sec=5.0))
