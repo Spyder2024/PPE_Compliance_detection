@@ -1,10 +1,11 @@
 # Per-Camera RTSP, Hazard ROI Polygon, Required PPE Rules & Alert Cooldown
+# Required PPE names strictly match 01_dataset/configs/class_mapping.yaml
 cameras:
   - camera_id: lab_cam_01
     name: "CNC & Machining Lab Bay 1"
     rtsp_url: "rtsp://mediamtx:8554/lab_cam_01"
     target_fps: 4.0
-    cooldown_sec: 30
+    cooldown_sec: 60
     hysteresis_window_sec: 2.0
     hysteresis_violation_ratio: 0.75
     # Normalized [x, y] polygon coordinates (0.0 - 1.0) defining the active hazard ROI
@@ -14,16 +15,16 @@ cameras:
       - [0.95, 0.95]
       - [0.05, 0.95]
     required_ppe:
-      - helmet
       - safety_glasses
       - gloves
-      - lab_coat
+      - apron_coat
+      - safety_shoes
 
   - camera_id: welding_bay_02
     name: "Welding & Fabrication Bay 2"
     rtsp_url: "rtsp://mediamtx:8554/welding_bay_02"
     target_fps: 4.0
-    cooldown_sec: 30
+    cooldown_sec: 60
     hysteresis_window_sec: 2.0
     hysteresis_violation_ratio: 0.75
     hazard_roi_polygon:
@@ -34,4 +35,5 @@ cameras:
     required_ppe:
       - helmet
       - gloves
-      - safety_vest
+      - apron_coat
+      - safety_shoes

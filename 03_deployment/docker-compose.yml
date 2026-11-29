@@ -19,9 +19,11 @@ services:
     env_file:
       - ../.env
     environment:
-      - DB_PATH=/app/storage/db/ppe_compliance.db
+      - DATABASE_PATH=/app/storage/db/safety_events.db
       - EVIDENCE_DIR=/app/storage/evidence
       - CAMERAS_CONFIG=/app/configs/cameras.yaml
+      - ALERT_COOLDOWN_SEC=60
+      - ENABLE_OLLAMA_AUDIT=false
     ports:
       - "8000:8000"
     volumes:
@@ -62,7 +64,7 @@ services:
       dockerfile: Dockerfile
     container_name: ppe_dashboard
     environment:
-      - SAFETY_API_URL=http://safety-api:8000
+      - BACKEND_URL=http://safety-api:8000
     ports:
       - "8501:8501"
     depends_on:

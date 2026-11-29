@@ -2,22 +2,29 @@
 
 from __future__ import annotations
 
-import json
 import os
 import sqlite3
 from contextlib import contextmanager
 from pathlib import Path
 from typing import Any, Iterator
 
-DB_PATH = Path(os.environ.get("DB_PATH", "/app/storage/db/ppe_compliance.db"))
+DEPLOYMENT_ROOT = Path(__file__).resolve().parents[2]
+DEFAULT_DB_PATH = DEPLOYMENT_ROOT / "storage" / "db" / "safety_events.db"
+
+
+def get_db_path() -> Path:
+    raw = os.environ.get("DATABASE_PATH") or os.environ.get("DB_PATH")
+    return Path(raw) if raw else DEFAULT_DB_PATH
 
 
 def _connect() -> sqlite3.Connection:
-    DB_PATH.parent.mkdir(parents=True, exist_ok=True)
-    conn = sqlite3.connect(str(DB_PATH), check_same_thread=False)
+    db_path = get_db_path()
+    db_path.parent.mkdir(parents=True, exist_ok=True)
+    conn = sqlite3.connect(str(db_path), timeout=5.0, check_same_thread=False)
     conn.row_factory = sqlite3.Row
     conn.execute("PRAGMA journal_mode=WAL;")
     conn.execute("PRAGMA synchronous=NORMAL;")
+    conn.execute("PRAGMA busy_timeout=5000;")
     conn.execute("PRAGMA foreign_keys=ON;")
     return conn
 
@@ -28,6 +35,9 @@ def get_conn() -> Iterator[sqlite3.Connection]:
     try:
         yield conn
         conn.commit()
+    except Exception:
+        conn.rollback()
+        raise
     finally:
         conn.close()
 
@@ -36,92 +46,168 @@ def init_db() -> None:
     with get_conn() as conn:
         conn.execute(
             """
-            CREATE TABLE IF NOT EXISTS violation_events (
+            CREATE TABLE IF NOT EXISTS events (
                 id INTEGER PRIMARY KEY AUTOINCREMENT,
+                event_id TEXT UNIQUE NOT NULL,
                 camera_id TEXT NOT NULL,
-                track_id INTEGER NOT NULL,
-                missing_ppe_json TEXT NOT NULL,
+                track_id TEXT NOT NULL,
+                violation_type TEXT NOT NULL,
                 confidence REAL NOT NULL,
-                hysteresis_ratio REAL NOT NULL,
-                snapshot_path TEXT NOT NULL,
-                timestamp_utc TEXT NOT NULL
+                duration_sec REAL NOT NULL,
+                snapshot_filename TEXT NOT NULL,
+                severity TEXT NOT NULL DEFAULT 'WARNING',
+                status TEXT NOT NULL DEFAULT 'NEW',
+                audit_summary TEXT,
+                created_at TEXT NOT NULL
             )
             """
         )
         conn.execute(
-            """
-            CREATE TABLE IF NOT EXISTS audit_records (
-                id INTEGER PRIMARY KEY AUTOINCREMENT,
-                created_at_utc TEXT NOT NULL,
-                window_hours INTEGER NOT NULL,
-                total_events INTEGER NOT NULL,
-                summary_text TEXT NOT NULL
-            )
-            """
+            "CREATE INDEX IF NOT EXISTS idx_events_camera_created ON events (camera_id, created_at);"
+        )
+        conn.execute(
+            "CREATE INDEX IF NOT EXISTS idx_events_status_created ON events (status, created_at);"
         )
 
 
-def insert_event(event: dict[str, Any]) -> int:
+def get_journal_mode() -> str:
+    with get_conn() as conn:
+        row = conn.execute("PRAGMA journal_mode;").fetchone()
+        return str(row[0]).lower() if row else "unknown"
+
+
+def insert_event(event: dict[str, Any]) -> dict[str, Any]:
     with get_conn() as conn:
         cur = conn.execute(
             """
-            INSERT INTO violation_events
-                (camera_id, track_id, missing_ppe_json, confidence, hysteresis_ratio, snapshot_path, timestamp_utc)
-            VALUES (?, ?, ?, ?, ?, ?, ?)
+            INSERT INTO events (
+                event_id, camera_id, track_id, violation_type,
+                confidence, duration_sec, snapshot_filename,
+                severity, status, audit_summary, created_at
+            ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
             """,
             (
+                event["event_id"],
                 event["camera_id"],
                 event["track_id"],
-                json.dumps(event["missing_ppe"]),
-                event["confidence"],
-                event["hysteresis_ratio"],
-                event["snapshot_path"],
-                event["timestamp_utc"],
+                event["violation_type"],
+                float(event["confidence"]),
+                float(event["duration_sec"]),
+                event["snapshot_filename"],
+                event.get("severity", "WARNING"),
+                event.get("status", "NEW"),
+                event.get("audit_summary"),
+                event["created_at"],
             ),
         )
-        return int(cur.lastrowid)
+        row = conn.execute("SELECT * FROM events WHERE id = ?", (cur.lastrowid,)).fetchone()
+        return dict(row)
 
 
-def list_events(limit: int = 100, camera_id: str | None = None) -> list[dict[str, Any]]:
-    query = "SELECT * FROM violation_events"
+def get_event_by_event_id(event_id: str) -> dict[str, Any] | None:
+    with get_conn() as conn:
+        row = conn.execute("SELECT * FROM events WHERE event_id = ?", (event_id,)).fetchone()
+        return dict(row) if row else None
+
+
+def list_events(
+    *,
+    camera_id: str | None = None,
+    violation_type: str | None = None,
+    status: str | None = None,
+    limit: int = 100,
+    offset: int = 0,
+) -> list[dict[str, Any]]:
+    clauses: list[str] = []
     params: list[Any] = []
     if camera_id:
-        query += " WHERE camera_id = ?"
+        clauses.append("camera_id = ?")
         params.append(camera_id)
-    query += " ORDER BY id DESC LIMIT ?"
-    params.append(limit)
+    if violation_type:
+        clauses.append("violation_type = ?")
+        params.append(violation_type)
+    if status:
+        clauses.append("status = ?")
+        params.append(status)
+
+    query = "SELECT * FROM events"
+    if clauses:
+        query += " WHERE " + " AND ".join(clauses)
+    query += " ORDER BY created_at DESC, id DESC LIMIT ? OFFSET ?"
+    params.extend([limit, offset])
 
     with get_conn() as conn:
         rows = conn.execute(query, params).fetchall()
-    result = []
-    for row in rows:
-        item = dict(row)
-        item["missing_ppe"] = json.loads(item.pop("missing_ppe_json"))
-        result.append(item)
-    return result
+    return [dict(r) for r in rows]
 
 
-def get_metrics() -> dict[str, Any]:
+def update_event_triage(
+    event_id: str, status: str, audit_summary: str | None = None
+) -> dict[str, Any] | None:
     with get_conn() as conn:
-        total = conn.execute("SELECT COUNT(*) FROM violation_events").fetchone()[0]
-        by_camera = conn.execute(
-            "SELECT camera_id, COUNT(*) AS cnt FROM violation_events GROUP BY camera_id"
-        ).fetchall()
-    return {
-        "total_events": int(total),
-        "events_by_camera": {row["camera_id"]: int(row["cnt"]) for row in by_camera},
-    }
+        if audit_summary is not None:
+            cur = conn.execute(
+                "UPDATE events SET status = ?, audit_summary = ? WHERE event_id = ?",
+                (status, audit_summary, event_id),
+            )
+        else:
+            cur = conn.execute(
+                "UPDATE events SET status = ? WHERE event_id = ?",
+                (status, event_id),
+            )
+        if cur.rowcount == 0:
+            return None
+        row = conn.execute("SELECT * FROM events WHERE event_id = ?", (event_id,)).fetchone()
+        return dict(row) if row else None
 
 
-def insert_audit_record(
-    created_at_utc: str, window_hours: int, total_events: int, summary_text: str
-) -> int:
+def get_total_events_count() -> int:
     with get_conn() as conn:
-        cur = conn.execute(
-            """
-            INSERT INTO audit_records (created_at_utc, window_hours, total_events, summary_text)
-            VALUES (?, ?, ?, ?)
-            """,
-            (created_at_utc, window_hours, total_events, summary_text),
+        return int(conn.execute("SELECT COUNT(*) FROM events").fetchone()[0])
+
+
+def get_stats() -> dict[str, Any]:
+    with get_conn() as conn:
+        total = int(conn.execute("SELECT COUNT(*) FROM events").fetchone()[0])
+        unack = int(
+            conn.execute("SELECT COUNT(*) FROM events WHERE status = 'NEW'").fetchone()[0]
         )
-        return int(cur.lastrowid)
+        fp_count = int(
+            conn.execute("SELECT COUNT(*) FROM events WHERE status = 'FALSE_POSITIVE'").fetchone()[0]
+        )
+        triaged = int(
+            conn.execute("SELECT COUNT(*) FROM events WHERE status != 'NEW'").fetchone()[0]
+        )
+
+        by_violation_rows = conn.execute(
+            "SELECT violation_type, COUNT(*) AS cnt FROM events GROUP BY violation_type ORDER BY cnt DESC"
+        ).fetchall()
+        by_camera_rows = conn.execute(
+            "SELECT camera_id, COUNT(*) AS cnt FROM events GROUP BY camera_id ORDER BY cnt DESC"
+        ).fetchall()
+        by_severity_rows = conn.execute(
+            "SELECT severity, COUNT(*) AS cnt FROM events GROUP BY severity ORDER BY cnt DESC"
+        ).fetchall()
+        hourly_rows = conn.execute(
+            """
+            SELECT substr(created_at, 1, 13) || ':00Z' AS hour_bucket, COUNT(*) AS cnt
+            FROM events
+            GROUP BY hour_bucket
+            ORDER BY hour_bucket ASC
+            """
+        ).fetchall()
+
+    fp_rate = round((fp_count / total) * 100.0, 2) if total > 0 else 0.0
+    return {
+        "total_events": total,
+        "active_unacknowledged": unack,
+        "false_positive_count": fp_count,
+        "triaged_count": triaged,
+        "false_positive_rate_pct": fp_rate,
+        "by_violation_type": {str(r["violation_type"]): int(r["cnt"]) for r in by_violation_rows},
+        "by_camera": {str(r["camera_id"]): int(r["cnt"]) for r in by_camera_rows},
+        "by_severity": {str(r["severity"]): int(r["cnt"]) for r in by_severity_rows},
+        "hourly_trend": [
+            {"hour": str(r["hour_bucket"]), "count": int(r["cnt"])} for r in hourly_rows
+        ],
+    }
