@@ -1,7 +1,8 @@
-# Universal YOLO26 Training Config (Tuned for NVIDIA RTX 3050 6GB VRAM)
-model: yolo26n.pt
+# Model 1: Universal Base YOLO26s Training Config (RTX 3050 6GB VRAM)
+model: yolo26s.pt
 data: 01_dataset/merged/data.yaml
 output_weight_name: universal_best.pt
+output_last_name: universal_last.pt
 
 # Hardware & Memory Tuning (RTX 3050 6GB)
 device: 0
@@ -12,27 +13,16 @@ amp: true
 cache: false
 
 # Optimization & Reproducibility
-epochs: 100
-patience: 20
-optimizer: auto
-lr0: 0.01
-lrf: 0.01
-weight_decay: 0.0005
-warmup_epochs: 3.0
+epochs: 35
+patience: 10
 cos_lr: true
+close_mosaic: 10
 seed: 42
 deterministic: true
 
-# Augmentations
-mosaic: 1.0
-close_mosaic: 10
-fliplr: 0.5
-hsv_h: 0.015
-hsv_s: 0.7
-hsv_v: 0.4
-
-# Logging
-project: 02_model_training/reports/runs
-name: universal_yolo26_3050
+# Output Tracking
+project: 02_model_training/runs
+name: universal_yolo26s
+exist_ok: true
 plots: true
 save: true

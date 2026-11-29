@@ -1,109 +1,188 @@
 #!/usr/bin/env python3
-"""Evaluate YOLO26 weights on in-distribution test split and Apd 300 OOD benchmark."""
+"""Phase 3B: BlackBook quantitative evaluation on the held-out test split."""
 
 from __future__ import annotations
 
 import argparse
-import csv
 import json
 import shutil
+from datetime import datetime, timezone
 from pathlib import Path
 from typing import Any
 
+from process_logger import ProcessLogger
+
 PROJECT_ROOT = Path(__file__).resolve().parents[2]
 REPORTS_DIR = PROJECT_ROOT / "02_model_training" / "reports"
+PLOTS_DIR = REPORTS_DIR / "plots"
+DEFAULT_WEIGHTS = PROJECT_ROOT / "02_model_training" / "weights" / "universal_best.pt"
 DEFAULT_DATA = PROJECT_ROOT / "01_dataset" / "merged" / "data.yaml"
-DEFAULT_OOD_DATA = PROJECT_ROOT / "01_dataset" / "ood_benchmark" / "data.yaml"
+DEFAULT_TRAIN_RUN = PROJECT_ROOT / "02_model_training" / "runs" / "universal_yolo26s"
 
 
-def _run_eval(weights: Path, data_yaml: Path, split: str, tag: str) -> dict[str, Any]:
+def evaluate_test_split(weights: Path, data_yaml: Path, train_run_dir: Path) -> dict[str, Any]:
     from ultralytics import YOLO
 
+    if not weights.is_file():
+        raise FileNotFoundError(f"Weights not found: {weights}")
+    if not data_yaml.is_file():
+        raise FileNotFoundError(f"Dataset YAML not found: {data_yaml}")
+
+    print(f"[EVAL] Evaluating {weights.name} on held-out TEST split of {data_yaml}...", flush=True)
     model = YOLO(str(weights))
     metrics = model.val(
         data=str(data_yaml),
-        split=split,
+        split="test",
         imgsz=640,
+        batch=16,
+        device=0,
         plots=True,
         project=str(REPORTS_DIR / "eval_runs"),
-        name=tag,
+        name="universal_test_eval",
         exist_ok=True,
     )
 
     names = getattr(metrics, "names", {}) or {}
-    per_class: list[dict[str, Any]] = []
     box = metrics.box
-    for idx, cls_id in enumerate(getattr(box, "ap_class_index", [])):
-        p, r, ap50, ap50_95 = box.class_result(idx)
-        f1 = (2 * p * r / (p + r)) if (p + r) > 0 else 0.0
+
+    overall_p = float(box.mp)
+    overall_r = float(box.mr)
+    overall_f1 = (2.0 * overall_p * overall_r / (overall_p + overall_r)) if (overall_p + overall_r) > 0 else 0.0
+    overall = {
+        "map50": round(float(box.map50), 4),
+        "map50_95": round(float(box.map), 4),
+        "precision": round(overall_p, 4),
+        "recall": round(overall_r, 4),
+        "f1": round(overall_f1, 4),
+    }
+
+    ap_indices = [int(i) for i in getattr(box, "ap_class_index", [])]
+    idx_to_pos = {cid: pos for pos, cid in enumerate(ap_indices)}
+
+    per_class: list[dict[str, Any]] = []
+    for cid in sorted(int(k) for k in names.keys()):
+        cname = str(names[cid])
+        if cid in idx_to_pos:
+            p, r, ap50, ap50_95 = box.class_result(idx_to_pos[cid])
+            p_f, r_f, ap50_f, ap50_95_f = float(p), float(r), float(ap50), float(ap50_95)
+            f1_f = (2.0 * p_f * r_f / (p_f + r_f)) if (p_f + r_f) > 0 else 0.0
+        else:
+            p_f = r_f = f1_f = ap50_f = ap50_95_f = 0.0
+
         per_class.append(
             {
-                "class_id": int(cls_id),
-                "class_name": str(names.get(int(cls_id), f"class_{cls_id}")),
-                "precision": round(float(p), 4),
-                "recall": round(float(r), 4),
-                "f1": round(float(f1), 4),
-                "map50": round(float(ap50), 4),
-                "map50_95": round(float(ap50_95), 4),
+                "class_id": cid,
+                "class_name": cname,
+                "precision": round(p_f, 4),
+                "recall": round(r_f, 4),
+                "f1": round(f1_f, 4),
+                "ap50": round(ap50_f, 4),
+                "ap50_95": round(ap50_95_f, 4),
             }
         )
 
-    summary = {
-        "tag": tag,
-        "weights": str(weights),
-        "data_yaml": str(data_yaml),
-        "split": split,
-        "map50": round(float(box.map50), 4),
-        "map50_95": round(float(box.map), 4),
-        "mean_precision": round(float(box.mp), 4),
-        "mean_recall": round(float(box.mr), 4),
+    payload = {
+        "generated_at_utc": datetime.now(timezone.utc).isoformat(),
+        "weights": weights.resolve().relative_to(PROJECT_ROOT).as_posix(),
+        "data_yaml": data_yaml.resolve().relative_to(PROJECT_ROOT).as_posix(),
+        "split": "test",
+        "overall": overall,
         "per_class": per_class,
     }
 
     REPORTS_DIR.mkdir(parents=True, exist_ok=True)
-    json_path = REPORTS_DIR / f"{tag}_metrics.json"
-    json_path.write_text(json.dumps(summary, indent=2) + "\n", encoding="utf-8")
+    PLOTS_DIR.mkdir(parents=True, exist_ok=True)
 
-    csv_path = REPORTS_DIR / f"{tag}_per_class.csv"
-    with csv_path.open("w", newline="", encoding="utf-8") as f:
-        writer = csv.DictWriter(
-            f,
-            fieldnames=["class_id", "class_name", "precision", "recall", "f1", "map50", "map50_95"],
+    json_path = REPORTS_DIR / "eval_test_metrics.json"
+    json_path.write_text(json.dumps(payload, indent=2) + "\n", encoding="utf-8")
+
+    # Copy evaluation plots & training results.png into 02_model_training/reports/plots/
+    eval_save_dir = Path(metrics.save_dir)
+    copied_plots: list[str] = []
+    for plot_name in ("confusion_matrix_normalized.png", "BoxPR_curve.png", "BoxF1_curve.png"):
+        src = eval_save_dir / plot_name
+        if src.is_file():
+            shutil.copy2(src, PLOTS_DIR / plot_name)
+            copied_plots.append(plot_name)
+    results_png = train_run_dir / "results.png"
+    if results_png.is_file():
+        shutil.copy2(results_png, PLOTS_DIR / "results.png")
+        copied_plots.append("results.png")
+
+    # Build BlackBook-ready Markdown summary
+    per_class_map = {row["class_name"]: row for row in per_class}
+    md_lines = [
+        "# Model 1 (Universal YOLO26s) — Held-Out Test Set Evaluation",
+        "",
+        f"Generated (UTC): `{payload['generated_at_utc']}` | Weights: `{payload['weights']}` | Split: `test`",
+        "",
+        "## 1. Overall Held-Out Test Metrics",
+        "",
+        "| Metric | Value |",
+        "| :--- | ---: |",
+        f"| **mAP@0.5** | `{overall['map50']:.4f}` |",
+        f"| **mAP@0.5:0.95** | `{overall['map50_95']:.4f}` |",
+        f"| **Mean Precision** | `{overall['precision']:.4f}` |",
+        f"| **Mean Recall** | `{overall['recall']:.4f}` |",
+        f"| **Macro F1** | `{overall['f1']:.4f}` |",
+        "",
+        "## 2. Per-Class Performance Breakdown (12 Canonical Classes)",
+        "",
+        "| Class ID | Canonical Class | Precision | Recall | F1 | AP@0.5 | AP@0.5:0.95 |",
+        "| :---: | :--- | ---: | ---: | ---: | ---: | ---: |",
+    ]
+    for row in per_class:
+        md_lines.append(
+            f"| `{row['class_id']}` | `{row['class_name']}` | {row['precision']:.4f} | "
+            f"{row['recall']:.4f} | {row['f1']:.4f} | {row['ap50']:.4f} | {row['ap50_95']:.4f} |"
         )
-        writer.writeheader()
-        writer.writerows(per_class)
 
-    cm_src = Path(metrics.save_dir) / "confusion_matrix_normalized.png"
-    if cm_src.is_file():
-        shutil.copy2(cm_src, REPORTS_DIR / f"{tag}_confusion_matrix.png")
+    md_lines.extend(
+        [
+            "",
+            "## 3. Small-Object & Manufacturing Lab PPE Observations",
+            "",
+            "Key target PPE classes on the held-out test split:",
+        ]
+    )
+    for focus_cls in ("safety_glasses", "gloves", "apron_coat", "no_apron"):
+        r = per_class_map.get(focus_cls)
+        if r:
+            md_lines.append(
+                f"- **`{focus_cls}`**: P=`{r['precision']:.4f}`, R=`{r['recall']:.4f}`, "
+                f"F1=`{r['f1']:.4f}`, AP@0.5=`{r['ap50']:.4f}`, AP@0.5:0.95=`{r['ap50_95']:.4f}`."
+            )
+    md_lines.extend(
+        [
+            "- Small PPE items (`safety_glasses`, `gloves`) typically exhibit lower `AP@0.5:0.95` than large body-part boxes (`person`, `head`) due to small pixel area at 640x640; temporal hysteresis (2.0s 75% window) and anatomical IoA gating in Part 3 mitigate single-frame flicker.",
+            "",
+            "## 4. Saved Evaluation Plots",
+            "",
+            *(f"- `02_model_training/reports/plots/{p}`" for p in copied_plots),
+        ]
+    )
+
+    md_path = REPORTS_DIR / "eval_test_summary.md"
+    md_path.write_text("\n".join(md_lines) + "\n", encoding="utf-8")
 
     print(
-        f"[EVAL:{tag}] mAP@0.5={summary['map50']:.4f} | mAP@0.5:0.95={summary['map50_95']:.4f} "
-        f"| P={summary['mean_precision']:.4f} | R={summary['mean_recall']:.4f}"
+        f"[EVAL DONE] mAP@0.5={overall['map50']:.4f} | mAP@0.5:0.95={overall['map50_95']:.4f} | "
+        f"P={overall['precision']:.4f} | R={overall['recall']:.4f} | F1={overall['f1']:.4f}",
+        flush=True,
     )
-    return summary
+    print(f"[EVAL DONE] Reports: {json_path.name}, {md_path.name} | Plots: {copied_plots}", flush=True)
+    return payload
 
 
 def main() -> int:
-    parser = argparse.ArgumentParser(description="Evaluate YOLO26 checkpoint and Apd 300 OOD benchmark.")
-    parser.add_argument("--weights", type=Path, required=True)
+    parser = argparse.ArgumentParser(description="Evaluate universal_best.pt on held-out test split.")
+    parser.add_argument("--weights", type=Path, default=DEFAULT_WEIGHTS)
     parser.add_argument("--data", type=Path, default=DEFAULT_DATA)
-    parser.add_argument("--split", type=str, default="test")
-    parser.add_argument("--ood-data", type=Path, default=DEFAULT_OOD_DATA)
+    parser.add_argument("--train-run-dir", type=Path, default=DEFAULT_TRAIN_RUN)
     args = parser.parse_args()
 
-    if not args.weights.is_file():
-        raise FileNotFoundError(f"Weights not found: {args.weights}")
-
-    if args.data.is_file():
-        _run_eval(args.weights, args.data, args.split, tag="in_dist_test")
-    else:
-        print(f"[SKIP] In-distribution data.yaml not found: {args.data}")
-
-    if args.ood_data.is_file():
-        _run_eval(args.weights, args.ood_data, "test", tag="apd300_ood")
-    else:
-        print(f"[SKIP] Apd 300 OOD data.yaml not found: {args.ood_data}")
+    with ProcessLogger("evaluate"):
+        evaluate_test_split(args.weights, args.data, args.train_run_dir)
     return 0
 
 
