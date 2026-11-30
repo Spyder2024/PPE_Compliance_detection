@@ -68,7 +68,9 @@ export const api = {
 /** Offline dual-tone industrial alert chime synthesized via Web Audio API (no external audio files). */
 export function playAlertChime(): void {
   try {
-    const AudioCtx = window.AudioContext || (window as unknown as { webkitAudioContext: typeof AudioContext }).webkitAudioContext;
+    const AudioCtx =
+      window.AudioContext ||
+      (window as unknown as { webkitAudioContext: typeof AudioContext }).webkitAudioContext;
     if (!AudioCtx) return;
     const ctx = new AudioCtx();
     const now = ctx.currentTime;
@@ -103,11 +105,43 @@ export function formatViolationLabel(raw: string): string {
     .replace(/\b\w/g, (c) => c.toUpperCase());
 }
 
+export function formatStatusLabel(status: EventStatus | "ALL"): string {
+  switch (status) {
+    case "ALL":
+      return "All";
+    case "NEW":
+      return "New";
+    case "ACKNOWLEDGED":
+      return "Acknowledged";
+    case "FALSE_POSITIVE":
+      return "False Positive";
+    case "RESOLVED":
+      return "Resolved";
+  }
+}
+
 export function formatTimestamp(iso: string): string {
   try {
     const d = new Date(iso);
-    return d.toLocaleTimeString([], { hour12: false, hour: "2-digit", minute: "2-digit", second: "2-digit" });
+    const datePart = d.toLocaleDateString([], { month: "short", day: "2-digit" });
+    const timePart = d.toLocaleTimeString([], {
+      hour12: false,
+      hour: "2-digit",
+      minute: "2-digit",
+      second: "2-digit",
+    });
+    return `${datePart}, ${timePart}`;
   } catch {
     return iso;
+  }
+}
+
+export function formatLocalHour(utcHourIso: string): string {
+  try {
+    const d = new Date(utcHourIso);
+    if (Number.isNaN(d.getTime())) return utcHourIso.slice(11, 16);
+    return d.toLocaleTimeString([], { hour12: false, hour: "2-digit", minute: "2-digit" });
+  } catch {
+    return utcHourIso.slice(11, 16);
   }
 }

@@ -3,29 +3,64 @@
 @tailwind utilities;
 
 :root {
-  --bg: #f6f7f9;
-  --surface: #ffffff;
-  --surface-muted: #f0f2f5;
-  --border: #dfe3e8;
-  --fg: #111827;
-  --fg-muted: #52606d;
-  --accent: #0f766e;
-  --danger: #dc2626;
-  --warn: #d97706;
-  --ok: #15803d;
+  --bg-rgb: 246 247 249;
+  --surface-rgb: 255 255 255;
+  --surface-muted-rgb: 240 242 245;
+  --border-rgb: 223 227 232;
+  --fg-rgb: 17 24 39;
+  --fg-muted-rgb: 82 96 109;
+
+  --accent-rgb: 15 118 110;
+  --accent-fg-rgb: 255 255 255;
+
+  --danger-rgb: 220 38 38;
+  --danger-fg-rgb: 185 28 28;
+
+  --warn-rgb: 217 119 6;
+  --warn-fg-rgb: 146 64 14;
+
+  --ok-rgb: 21 128 61;
+  --ok-fg-rgb: 4 120 87;
+
+  --info-rgb: 37 99 235;
+  --info-fg-rgb: 29 78 216;
+
+  /* Direct color variables for Recharts SVG props & scrollbar */
+  --bg: rgb(var(--bg-rgb));
+  --surface: rgb(var(--surface-rgb));
+  --surface-muted: rgb(var(--surface-muted-rgb));
+  --border: rgb(var(--border-rgb));
+  --fg: rgb(var(--fg-rgb));
+  --fg-muted: rgb(var(--fg-muted-rgb));
+  --accent: rgb(var(--accent-rgb));
+  --accent-fg: rgb(var(--accent-fg-rgb));
+  --danger: rgb(var(--danger-rgb));
+  --warn: rgb(var(--warn-rgb));
+  --ok: rgb(var(--ok-rgb));
 }
 
 .dark {
-  --bg: #0b0d10;
-  --surface: #12161c;
-  --surface-muted: #181e26;
-  --border: #252d38;
-  --fg: #edf2f7;
-  --fg-muted: #8b98a9;
-  --accent: #14b8a6;
-  --danger: #ef4444;
-  --warn: #f59e0b;
-  --ok: #22c55e;
+  --bg-rgb: 11 13 16;
+  --surface-rgb: 18 22 28;
+  --surface-muted-rgb: 24 30 38;
+  --border-rgb: 37 45 56;
+  --fg-rgb: 237 242 247;
+  --fg-muted-rgb: 139 152 169;
+
+  --accent-rgb: 20 184 166;
+  --accent-fg-rgb: 4 47 46;
+
+  --danger-rgb: 239 68 68;
+  --danger-fg-rgb: 248 113 113;
+
+  --warn-rgb: 245 158 11;
+  --warn-fg-rgb: 251 191 36;
+
+  --ok-rgb: 34 197 94;
+  --ok-fg-rgb: 74 222 128;
+
+  --info-rgb: 59 130 246;
+  --info-fg-rgb: 96 165 250;
 }
 
 * {
@@ -40,4 +75,11 @@
 :focus-visible {
   outline: 2px solid var(--accent);
   outline-offset: 2px;
+}
+
+@media (pointer: coarse) {
+  .touch-target {
+    min-height: 44px;
+    min-width: 44px;
+  }
 }
