@@ -129,6 +129,10 @@ def main() -> int:
     env["BACKEND_URL"] = "http://127.0.0.1:8000"
     env["EDGE_PREVIEW_PORT"] = "8001"
     env["EDGE_PREVIEW_URL"] = "http://localhost:8001"
+    env["VITE_BACKEND_URL"] = "http://127.0.0.1:8000"
+    env["VITE_EDGE_PREVIEW_URL"] = "http://127.0.0.1:8001"
+    if env.get("INTERNAL_API_KEY"):
+        env["VITE_INTERNAL_API_KEY"] = env["INTERNAL_API_KEY"]
 
     procs: list[tuple[str, subprocess.Popen[Any]]] = []
     stop_requested = False
@@ -157,17 +161,9 @@ def main() -> int:
         procs.append(("edge-worker", worker_proc))
         time.sleep(2.0)
 
+        npm_cmd = "npm.cmd" if os.name == "nt" else "npm"
         dash_proc = subprocess.Popen(
-            [
-                sys.executable,
-                "-m",
-                "streamlit",
-                "run",
-                "app.py",
-                "--server.port=8501",
-                "--server.address=127.0.0.1",
-                "--server.headless=true",
-            ],
+            [npm_cmd, "run", "dev", "--", "--port", "8501", "--host"],
             cwd=str(FRONTEND_DIR),
             env=env,
         )

@@ -61,6 +61,10 @@ runs/
 *.sqlite
 *.sqlite3
 
+# Frontend Build & Dependencies
+03_deployment/frontend/node_modules/
+03_deployment/frontend/dist/
+
 # IDE & OS
 .vscode/
 .idea/

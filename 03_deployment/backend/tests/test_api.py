@@ -242,21 +242,15 @@ class TestSafetyAPI(unittest.TestCase):
         self.assertAlmostEqual(r_metrics.json()["worker_fps"], 4.2)
 
     def test_frontend_has_zero_ml_or_cv_imports(self) -> None:
-        frontend_app = DEPLOYMENT_ROOT / "frontend" / "app.py"
-        tree = ast.parse(frontend_app.read_text(encoding="utf-8"))
-        forbidden = {"cv2", "torch", "ultralytics", "tensorflow", "onnxruntime"}
-        found: set[str] = set()
-        for node in ast.walk(tree):
-            if isinstance(node, ast.Import):
-                for alias in node.names:
-                    root = alias.name.split(".")[0]
-                    if root in forbidden:
-                        found.add(root)
-            elif isinstance(node, ast.ImportFrom) and node.module:
-                root = node.module.split(".")[0]
-                if root in forbidden:
-                    found.add(root)
-        self.assertEqual(found, set(), f"Forbidden ML/CV imports in frontend/app.py: {found}")
+        frontend_dir = DEPLOYMENT_ROOT / "frontend"
+        pkg_json = frontend_dir / "package.json"
+        self.assertTrue(pkg_json.is_file(), "Expected React frontend package.json")
+        pkg_text = pkg_json.read_text(encoding="utf-8").lower()
+        forbidden_js = {"opencv", "onnxruntime", "@tensorflow", "tensorflow", "mediapipe"}
+        found = {pkg for pkg in forbidden_js if pkg in pkg_text}
+        self.assertEqual(found, set(), f"Forbidden ML/CV dependencies in frontend/package.json: {found}")
+        py_files = list(frontend_dir.glob("*.py"))
+        self.assertEqual(py_files, [], f"Unexpected Python files in thin React frontend: {py_files}")
 
 
 if __name__ == "__main__":
