@@ -1,0 +1,49 @@
+{
+  "generated_at_utc": "2026-12-01T23:38:36.444723+00:00",
+  "gpu": "NVIDIA GeForce RTX 3050 6GB Laptop GPU",
+  "imgsz": 640,
+  "warmup_frames": 100,
+  "timed_frames": 200,
+  "exports": {
+    "onnx": "exported (36.40 MB)",
+    "tensorrt_fp16": "skipped/unavailable: ModuleNotFoundError: No module named 'tensorrt'"
+  },
+  "benchmarks": [
+    {
+      "runtime": "PyTorch FP32",
+      "artifact": "universal_v2_best.pt",
+      "status": "ok",
+      "mean_latency_ms": 15.75,
+      "p95_latency_ms": 20.72,
+      "throughput_fps": 63.5,
+      "peak_vram_mb": 110.4
+    },
+    {
+      "runtime": "PyTorch FP16",
+      "artifact": "universal_v2_best.pt",
+      "status": "ok",
+      "mean_latency_ms": 17.62,
+      "p95_latency_ms": 22.53,
+      "throughput_fps": 56.76,
+      "peak_vram_mb": 71.3
+    },
+    {
+      "runtime": "ONNX Runtime (CUDA)",
+      "artifact": "universal_best.onnx",
+      "status": "skipped (CUDAExecutionProvider unavailable; available=['AzureExecutionProvider', 'CPUExecutionProvider'])",
+      "mean_latency_ms": null,
+      "p95_latency_ms": null,
+      "throughput_fps": null,
+      "peak_vram_mb": null
+    },
+    {
+      "runtime": "TensorRT FP16",
+      "artifact": "universal_best.engine",
+      "status": "skipped/unavailable: ModuleNotFoundError: No module named 'tensorrt'",
+      "mean_latency_ms": null,
+      "p95_latency_ms": null,
+      "throughput_fps": null,
+      "peak_vram_mb": null
+    }
+  ]
+}

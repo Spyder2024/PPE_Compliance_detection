@@ -1,0 +1,30 @@
+# Model 1 v2: Universal 10-Class PPE Compliance Detector (RTX 3050 6GB)
+model: yolo26s.pt
+data: 01_dataset/merged/data.yaml
+
+epochs: 40
+patience: 12
+imgsz: 640
+batch: 16
+device: 0
+amp: true
+cos_lr: true
+
+# Small-object & partial-body lab framing guardrails
+mosaic: 1.0
+close_mosaic: 15
+scale: 0.5
+fliplr: 0.5
+flipud: 0.0
+
+workers: 4
+cache: false
+seed: 42
+deterministic: true
+exist_ok: true
+plots: true
+
+project: 02_model_training/runs
+name: universal_v2_yolo26s
+output_weight_name: universal_v2_best.pt
+output_last_name: universal_v2_last.pt

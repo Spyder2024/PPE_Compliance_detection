@@ -1,0 +1,105 @@
+{
+  "generated_at_utc": "2026-12-01T23:38:08.399839+00:00",
+  "weights": "02_model_training/weights/universal_v2_best.pt",
+  "data_yaml": "01_dataset/merged/data.yaml",
+  "split": "test",
+  "overall": {
+    "map50": 0.7004,
+    "map50_95": 0.5001,
+    "precision": 0.7518,
+    "recall": 0.6826,
+    "f1": 0.7155
+  },
+  "per_class": [
+    {
+      "class_id": 0,
+      "class_name": "person",
+      "precision": 0.8108,
+      "recall": 0.8399,
+      "f1": 0.8251,
+      "ap50": 0.8114,
+      "ap50_95": 0.6455
+    },
+    {
+      "class_id": 1,
+      "class_name": "face",
+      "precision": 0.6907,
+      "recall": 0.8516,
+      "f1": 0.7628,
+      "ap50": 0.6866,
+      "ap50_95": 0.5017
+    },
+    {
+      "class_id": 2,
+      "class_name": "hands",
+      "precision": 0.8229,
+      "recall": 0.8031,
+      "f1": 0.8129,
+      "ap50": 0.8161,
+      "ap50_95": 0.5327
+    },
+    {
+      "class_id": 3,
+      "class_name": "foot",
+      "precision": 0.5764,
+      "recall": 0.1739,
+      "f1": 0.2672,
+      "ap50": 0.2604,
+      "ap50_95": 0.1041
+    },
+    {
+      "class_id": 4,
+      "class_name": "safety_glasses",
+      "precision": 0.8046,
+      "recall": 0.6577,
+      "f1": 0.7237,
+      "ap50": 0.7295,
+      "ap50_95": 0.4765
+    },
+    {
+      "class_id": 5,
+      "class_name": "apron_coat",
+      "precision": 0.8556,
+      "recall": 0.8792,
+      "f1": 0.8672,
+      "ap50": 0.915,
+      "ap50_95": 0.7825
+    },
+    {
+      "class_id": 6,
+      "class_name": "gloves",
+      "precision": 0.8609,
+      "recall": 0.7964,
+      "f1": 0.8274,
+      "ap50": 0.855,
+      "ap50_95": 0.6285
+    },
+    {
+      "class_id": 7,
+      "class_name": "safety_shoes",
+      "precision": 0.7171,
+      "recall": 0.6392,
+      "f1": 0.6759,
+      "ap50": 0.6816,
+      "ap50_95": 0.493
+    },
+    {
+      "class_id": 8,
+      "class_name": "welding_helmet",
+      "precision": 0.8837,
+      "recall": 0.7999,
+      "f1": 0.8397,
+      "ap50": 0.9049,
+      "ap50_95": 0.667
+    },
+    {
+      "class_id": 9,
+      "class_name": "earmuffs",
+      "precision": 0.4958,
+      "recall": 0.3846,
+      "f1": 0.4332,
+      "ap50": 0.3438,
+      "ap50_95": 0.1695
+    }
+  ]
+}

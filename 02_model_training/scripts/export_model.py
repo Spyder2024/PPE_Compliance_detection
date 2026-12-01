@@ -189,7 +189,9 @@ def _benchmark_ort_cuda(
     return row
 
 
-def export_and_benchmark(weights: Path, test_dir: Path, imgsz: int, warmup: int, runs: int) -> None:
+def export_and_benchmark(
+    weights: Path, test_dir: Path, imgsz: int, warmup: int, runs: int, tag: str = ""
+) -> None:
     from ultralytics import YOLO
 
     if not weights.is_file():
@@ -280,7 +282,8 @@ def export_and_benchmark(weights: Path, test_dir: Path, imgsz: int, warmup: int,
         "exports": export_notes,
         "benchmarks": rows,
     }
-    json_path = REPORTS_DIR / "hardware_benchmark.json"
+    suffix = f"_{tag}" if tag else ""
+    json_path = REPORTS_DIR / f"hardware_benchmark{suffix}.json"
     json_path.write_text(json.dumps(payload, indent=2) + "\n", encoding="utf-8")
 
     # BlackBook Table 4 Markdown
@@ -301,7 +304,7 @@ def export_and_benchmark(weights: Path, test_dir: Path, imgsz: int, warmup: int,
             f"| {r['runtime']} | `{r['artifact']}` | {mean_s} | {p95_s} | {fps_s} | {vram_s} | {r['status']} |"
         )
 
-    md_path = REPORTS_DIR / "hardware_benchmark.md"
+    md_path = REPORTS_DIR / f"hardware_benchmark{suffix}.md"
     md_path.write_text("\n".join(md_lines) + "\n", encoding="utf-8")
     print(f"[EXPORT DONE] Saved {json_path.name} and {md_path.name}", flush=True)
 
@@ -313,10 +316,13 @@ def main() -> int:
     parser.add_argument("--imgsz", type=int, default=640)
     parser.add_argument("--warmup", type=int, default=100)
     parser.add_argument("--runs", type=int, default=200)
+    parser.add_argument("--tag", type=str, default="", help="Optional report suffix tag (e.g. v2).")
     args = parser.parse_args()
 
-    with ProcessLogger("export"):
-        export_and_benchmark(args.weights, args.test_dir, args.imgsz, args.warmup, args.runs)
+    tag = args.tag.strip() or ("v2" if "v2" in args.weights.stem.lower() else "")
+    log_step = f"export_{tag}" if tag else "export"
+    with ProcessLogger(log_step):
+        export_and_benchmark(args.weights, args.test_dir, args.imgsz, args.warmup, args.runs, tag=tag)
     return 0
 
 

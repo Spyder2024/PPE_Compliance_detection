@@ -106,6 +106,10 @@ def train_from_config(config_path: Path, resume: bool = False) -> Path | None:
         saved_best = WEIGHTS_DIR / output_weight_name
         shutil.copy2(best_pt, saved_best)
         print(f"[TRAIN] Copied best weights -> {saved_best}", flush=True)
+        if output_weight_name != "universal_best.pt":
+            deploy_best = WEIGHTS_DIR / "universal_best.pt"
+            shutil.copy2(best_pt, deploy_best)
+            print(f"[TRAIN] Updated deployment weights -> {deploy_best}", flush=True)
     if last_pt.is_file():
         saved_last = WEIGHTS_DIR / output_last_name
         shutil.copy2(last_pt, saved_last)
@@ -119,7 +123,8 @@ def main() -> int:
     parser.add_argument("--resume", action="store_true", help="Resume training from last.pt checkpoint.")
     args = parser.parse_args()
 
-    with ProcessLogger("train"):
+    log_step = "train_v2" if "v2" in args.config.stem.lower() else "train"
+    with ProcessLogger(log_step):
         train_from_config(args.config, resume=args.resume)
     return 0
 

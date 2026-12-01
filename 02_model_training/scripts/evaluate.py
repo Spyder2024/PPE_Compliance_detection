@@ -20,13 +20,16 @@ DEFAULT_DATA = PROJECT_ROOT / "01_dataset" / "merged" / "data.yaml"
 DEFAULT_TRAIN_RUN = PROJECT_ROOT / "02_model_training" / "runs" / "universal_yolo26s"
 
 
-def evaluate_test_split(weights: Path, data_yaml: Path, train_run_dir: Path) -> dict[str, Any]:
+def evaluate_test_split(weights: Path, data_yaml: Path, train_run_dir: Path, tag: str = "") -> dict[str, Any]:
     from ultralytics import YOLO
 
     if not weights.is_file():
         raise FileNotFoundError(f"Weights not found: {weights}")
     if not data_yaml.is_file():
         raise FileNotFoundError(f"Dataset YAML not found: {data_yaml}")
+
+    suffix = f"_{tag}" if tag else ""
+    plots_dir = REPORTS_DIR / (f"plots{suffix}" if tag else "plots")
 
     print(f"[EVAL] Evaluating {weights.name} on held-out TEST split of {data_yaml}...", flush=True)
     model = YOLO(str(weights))
@@ -38,7 +41,7 @@ def evaluate_test_split(weights: Path, data_yaml: Path, train_run_dir: Path) -> 
         device=0,
         plots=True,
         project=str(REPORTS_DIR / "eval_runs"),
-        name="universal_test_eval",
+        name=f"universal_test_eval{suffix}",
         exist_ok=True,
     )
 
@@ -91,28 +94,29 @@ def evaluate_test_split(weights: Path, data_yaml: Path, train_run_dir: Path) -> 
     }
 
     REPORTS_DIR.mkdir(parents=True, exist_ok=True)
-    PLOTS_DIR.mkdir(parents=True, exist_ok=True)
+    plots_dir.mkdir(parents=True, exist_ok=True)
 
-    json_path = REPORTS_DIR / "eval_test_metrics.json"
+    json_path = REPORTS_DIR / f"eval_test{suffix}_metrics.json"
     json_path.write_text(json.dumps(payload, indent=2) + "\n", encoding="utf-8")
 
-    # Copy evaluation plots & training results.png into 02_model_training/reports/plots/
+    # Copy evaluation plots & training results.png into reports/plots[_v2]/
     eval_save_dir = Path(metrics.save_dir)
     copied_plots: list[str] = []
     for plot_name in ("confusion_matrix_normalized.png", "BoxPR_curve.png", "BoxF1_curve.png"):
         src = eval_save_dir / plot_name
         if src.is_file():
-            shutil.copy2(src, PLOTS_DIR / plot_name)
+            shutil.copy2(src, plots_dir / plot_name)
             copied_plots.append(plot_name)
     results_png = train_run_dir / "results.png"
     if results_png.is_file():
-        shutil.copy2(results_png, PLOTS_DIR / "results.png")
+        shutil.copy2(results_png, plots_dir / "results.png")
         copied_plots.append("results.png")
 
     # Build BlackBook-ready Markdown summary
     per_class_map = {row["class_name"]: row for row in per_class}
+    n_cls = len(per_class)
     md_lines = [
-        "# Model 1 (Universal YOLO26s) — Held-Out Test Set Evaluation",
+        f"# Model 1{(' ' + tag.upper()) if tag else ''} (Universal YOLO26s) — Held-Out Test Set Evaluation",
         "",
         f"Generated (UTC): `{payload['generated_at_utc']}` | Weights: `{payload['weights']}` | Split: `test`",
         "",
@@ -126,43 +130,65 @@ def evaluate_test_split(weights: Path, data_yaml: Path, train_run_dir: Path) -> 
         f"| **Mean Recall** | `{overall['recall']:.4f}` |",
         f"| **Macro F1** | `{overall['f1']:.4f}` |",
         "",
-        "## 2. Per-Class Performance Breakdown (12 Canonical Classes)",
+        f"## 2. Per-Class Performance Breakdown ({n_cls} Canonical Classes)",
+        "",
+        "### 2A. Visibility Anchors",
         "",
         "| Class ID | Canonical Class | Precision | Recall | F1 | AP@0.5 | AP@0.5:0.95 |",
         "| :---: | :--- | ---: | ---: | ---: | ---: | ---: |",
     ]
+    anchor_names = {"person", "face", "hands", "foot", "head"}
     for row in per_class:
-        md_lines.append(
-            f"| `{row['class_id']}` | `{row['class_name']}` | {row['precision']:.4f} | "
-            f"{row['recall']:.4f} | {row['f1']:.4f} | {row['ap50']:.4f} | {row['ap50_95']:.4f} |"
-        )
+        if row["class_name"] in anchor_names:
+            md_lines.append(
+                f"| `{row['class_id']}` | `{row['class_name']}` | {row['precision']:.4f} | "
+                f"{row['recall']:.4f} | {row['f1']:.4f} | {row['ap50']:.4f} | {row['ap50_95']:.4f} |"
+            )
 
     md_lines.extend(
         [
             "",
-            "## 3. Small-Object & Manufacturing Lab PPE Observations",
+            "### 2B. Manufacturing Lab PPE Classes",
             "",
-            "Key target PPE classes on the held-out test split:",
+            "| Class ID | Canonical Class | Precision | Recall | F1 | AP@0.5 | AP@0.5:0.95 |",
+            "| :---: | :--- | ---: | ---: | ---: | ---: | ---: |",
         ]
     )
-    for focus_cls in ("safety_glasses", "gloves", "apron_coat", "no_apron"):
-        r = per_class_map.get(focus_cls)
-        if r:
+    for row in per_class:
+        if row["class_name"] not in anchor_names:
             md_lines.append(
-                f"- **`{focus_cls}`**: P=`{r['precision']:.4f}`, R=`{r['recall']:.4f}`, "
-                f"F1=`{r['f1']:.4f}`, AP@0.5=`{r['ap50']:.4f}`, AP@0.5:0.95=`{r['ap50_95']:.4f}`."
+                f"| `{row['class_id']}` | `{row['class_name']}` | {row['precision']:.4f} | "
+                f"{row['recall']:.4f} | {row['f1']:.4f} | {row['ap50']:.4f} | {row['ap50_95']:.4f} |"
             )
+
+    v1_metrics_path = REPORTS_DIR / "eval_test_metrics.json"
+    if tag and v1_metrics_path.is_file():
+        v1 = json.loads(v1_metrics_path.read_text(encoding="utf-8")).get("overall", {})
+        if v1:
+            d_map50 = overall["map50"] - float(v1.get("map50", 0.0))
+            d_map = overall["map50_95"] - float(v1.get("map50_95", 0.0))
+            d_f1 = overall["f1"] - float(v1.get("f1", 0.0))
+            md_lines.extend(
+                [
+                    "",
+                    "## 3. Model v1 (12-Class) vs. v2 (10-Class) Delta",
+                    "",
+                    f"- **mAP@0.5:** `{float(v1.get('map50', 0.0)):.4f}` -> `{overall['map50']:.4f}` (`{d_map50:+.4f}`)",
+                    f"- **mAP@0.5:0.95:** `{float(v1.get('map50_95', 0.0)):.4f}` -> `{overall['map50_95']:.4f}` (`{d_map:+.4f}`)",
+                    f"- **Macro F1:** `{float(v1.get('f1', 0.0)):.4f}` -> `{overall['f1']:.4f}` (`{d_f1:+.4f}`)",
+                ]
+            )
+
     md_lines.extend(
         [
-            "- Small PPE items (`safety_glasses`, `gloves`) typically exhibit lower `AP@0.5:0.95` than large body-part boxes (`person`, `head`) due to small pixel area at 640x640; temporal hysteresis (2.0s 75% window) and anatomical IoA gating in Part 3 mitigate single-frame flicker.",
             "",
             "## 4. Saved Evaluation Plots",
             "",
-            *(f"- `02_model_training/reports/plots/{p}`" for p in copied_plots),
+            *(f"- `{plots_dir.relative_to(PROJECT_ROOT).as_posix()}/{p}`" for p in copied_plots),
         ]
     )
 
-    md_path = REPORTS_DIR / "eval_test_summary.md"
+    md_path = REPORTS_DIR / f"eval_test{suffix}_summary.md"
     md_path.write_text("\n".join(md_lines) + "\n", encoding="utf-8")
 
     print(
@@ -179,10 +205,13 @@ def main() -> int:
     parser.add_argument("--weights", type=Path, default=DEFAULT_WEIGHTS)
     parser.add_argument("--data", type=Path, default=DEFAULT_DATA)
     parser.add_argument("--train-run-dir", type=Path, default=DEFAULT_TRAIN_RUN)
+    parser.add_argument("--tag", type=str, default="", help="Optional report suffix tag (e.g. v2).")
     args = parser.parse_args()
 
-    with ProcessLogger("evaluate"):
-        evaluate_test_split(args.weights, args.data, args.train_run_dir)
+    tag = args.tag.strip() or ("v2" if "v2" in args.weights.stem.lower() else "")
+    log_step = f"evaluate_{tag}" if tag else "evaluate"
+    with ProcessLogger(log_step):
+        evaluate_test_split(args.weights, args.data, args.train_run_dir, tag=tag)
     return 0
 
 
