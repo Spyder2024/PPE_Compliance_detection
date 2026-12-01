@@ -1,5 +1,5 @@
 # Per-Camera RTSP, Normalized Polygon Hazard ROI, Required PPE Rules & Hysteresis Policy
-# Required PPE class names strictly match 01_dataset/configs/class_mapping.yaml
+# Required PPE class names strictly match 01_dataset/configs/class_mapping.yaml (10-class v2)
 
 cameras:
   - camera_id: lathe_bay_01
@@ -10,6 +10,7 @@ cameras:
     min_ratio: 0.75
     min_samples: 4
     cooldown_sec: 60
+    edge_margin_px: 15
     # Normalized [x, y] polygon coordinates (0.0 - 1.0)
     roi_polygon:
       - [0.05, 0.10]
@@ -19,6 +20,7 @@ cameras:
     required_ppe:
       - safety_glasses
       - apron_coat
+      - gloves
       - safety_shoes
 
   - camera_id: welding_bay_02
@@ -29,13 +31,14 @@ cameras:
     min_ratio: 0.75
     min_samples: 4
     cooldown_sec: 60
+    edge_margin_px: 15
     roi_polygon:
       - [0.10, 0.15]
       - [0.90, 0.15]
       - [0.90, 0.90]
       - [0.10, 0.90]
     required_ppe:
-      - helmet
+      - welding_helmet
       - gloves
       - apron_coat
       - safety_shoes

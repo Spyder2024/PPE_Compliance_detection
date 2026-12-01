@@ -42,7 +42,7 @@ class _MockTracker:
                 track_id=14,
             ),
             Detection(
-                class_id=2,
+                class_id=1,
                 class_name="face",
                 conf=0.90,
                 bbox_xyxy=(w * 0.4, h * 0.14, w * 0.6, h * 0.30),

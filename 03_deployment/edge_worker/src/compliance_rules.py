@@ -1,14 +1,15 @@
-"""Deterministic Spatial-Temporal PPE Compliance Engine.
+"""Deterministic Spatial-Temporal PPE Compliance Engine (v2).
 
-Uses canonical 12-class taxonomy:
-  0: person, 1: head, 2: face, 3: hands, 4: foot, 5: safety_glasses,
-  6: gloves, 7: safety_shoes, 8: apron_coat, 9: helmet, 10: earmuffs, 11: no_apron
+Uses canonical 10-class visibility-gated taxonomy:
+  0: person, 1: face, 2: hands, 3: foot, 4: safety_glasses,
+  5: apron_coat, 6: gloves, 7: safety_shoes, 8: welding_helmet, 9: earmuffs
 """
 
 from __future__ import annotations
 
 from collections import deque
 from dataclasses import dataclass
+from enum import Enum
 from typing import Iterable, Sequence
 
 import cv2
@@ -17,23 +18,38 @@ import numpy as np
 from .tracker_engine import Detection
 
 # Anatomical sub-regions of a person box as (y_start_frac, y_end_frac):
-#   Head/Face: top 25% (0.00 - 0.25)
+#   Head/Face: top 30% (0.00 - 0.30)
 #   Torso:     middle 45% (0.25 - 0.70)
-#   Feet:      bottom 20% (0.80 - 1.00)
-#   Hands:     arms/hands band (0.25 - 0.80)
+#   Feet:      bottom 25% (0.75 - 1.00)
+#   Hands:     full person box (0.00 - 1.00)
 ANATOMICAL_ZONES: dict[str, tuple[float, float]] = {
-    "safety_glasses": (0.00, 0.25),
-    "helmet": (0.00, 0.25),
-    "earmuffs": (0.00, 0.25),
+    "safety_glasses": (0.00, 0.30),
+    "welding_helmet": (0.00, 0.30),
+    "earmuffs": (0.00, 0.30),
+    "face": (0.00, 0.30),
     "apron_coat": (0.25, 0.70),
-    "no_apron": (0.25, 0.70),
-    "gloves": (0.25, 0.80),
-    "safety_shoes": (0.80, 1.00),
+    "gloves": (0.00, 1.00),
+    "hands": (0.00, 1.00),
+    "safety_shoes": (0.75, 1.00),
+    "foot": (0.75, 1.00),
 }
 
-EXPLICIT_NEGATIVE_FOR: dict[str, str] = {
-    "apron_coat": "no_apron",
+PPE_TO_ANCHOR: dict[str, str] = {
+    "safety_glasses": "face",
+    "welding_helmet": "face",
+    "earmuffs": "face",
+    "gloves": "hands",
+    "safety_shoes": "foot",
+    "apron_coat": "torso",
 }
+
+MIN_TORSO_PERSON_HEIGHT_PX = 80.0
+
+
+class ComplianceState(str, Enum):
+    COMPLIANT = "COMPLIANT"
+    VIOLATION = "VIOLATION"
+    NOT_VISIBLE = "NOT_VISIBLE"
 
 
 @dataclass(frozen=True)
@@ -72,7 +88,7 @@ def anatomical_zone_box(
 
 
 class ComplianceRuleEngine:
-    """Evaluates per-track PPE compliance with Polygon ROI, Anatomical IoA, Hysteresis, and Cooldown."""
+    """Evaluates per-track PPE compliance with Visibility Gating, Polygon ROI, Anatomical IoA, Hysteresis, and Cooldown."""
 
     def __init__(
         self,
@@ -84,6 +100,7 @@ class ComplianceRuleEngine:
         min_samples: int = 4,
         ioa_threshold: float = 0.30,
         cooldown_sec: float = 60.0,
+        edge_margin_px: int = 15,
     ) -> None:
         self.camera_id = camera_id
         self.required_ppe = list(required_ppe)
@@ -93,6 +110,7 @@ class ComplianceRuleEngine:
         self.min_samples = int(min_samples)
         self.ioa_threshold = float(ioa_threshold)
         self.cooldown_sec = float(cooldown_sec)
+        self.edge_margin_px = int(edge_margin_px)
 
         # Key: (camera_id, track_id_str, violation_type) -> deque[(timestamp_s, is_violating)]
         self._windows: dict[tuple[str, str, str], deque[tuple[float, bool]]] = {}
@@ -112,33 +130,79 @@ class ComplianceRuleEngine:
         foot_y2 = person_bbox[3]
         return cv2.pointPolygonTest(poly, (float(foot_cx), float(foot_y2)), False) >= 0
 
-    def check_person_missing_ppe(
-        self, person: Detection, detections: Sequence[Detection]
-    ) -> list[str]:
-        """Return list of missing required PPE items for a single person using Anatomical IoA."""
-        missing: list[str] = []
-        for req in self.required_ppe:
-            zone = anatomical_zone_box(person.bbox_xyxy, req)
-            has_ppe = any(
-                d.class_name == req and compute_ioa(d.bbox_xyxy, zone) >= self.ioa_threshold
+    def evaluate_item_state(
+        self,
+        person: Detection,
+        req: str,
+        detections: Sequence[Detection],
+        frame_shape: tuple[int, int] = (1080, 1920),
+    ) -> ComplianceState:
+        """Evaluate 3-state visibility-gated compliance for one required PPE item."""
+        frame_h, _frame_w = frame_shape
+        px1, py1, px2, py2 = person.bbox_xyxy
+        zone = anatomical_zone_box(person.bbox_xyxy, req)
+
+        has_ppe = any(
+            d.class_name == req and compute_ioa(d.bbox_xyxy, zone) >= self.ioa_threshold
+            for d in detections
+        )
+        if has_ppe:
+            return ComplianceState.COMPLIANT
+
+        anchor = PPE_TO_ANCHOR.get(req)
+        if anchor == "face":
+            if py1 <= self.edge_margin_px:
+                return ComplianceState.NOT_VISIBLE
+            face_zone = anatomical_zone_box(person.bbox_xyxy, "face")
+            has_anchor = any(
+                (d.class_name == "face" or d.class_id == 1)
+                and compute_ioa(d.bbox_xyxy, face_zone) >= self.ioa_threshold
                 for d in detections
             )
-            if has_ppe:
-                continue
+            return ComplianceState.VIOLATION if has_anchor else ComplianceState.NOT_VISIBLE
 
-            # If explicit negative class exists (e.g. no_apron), it reinforces missing status
-            neg_cls = EXPLICIT_NEGATIVE_FOR.get(req)
-            if neg_cls:
-                neg_zone = anatomical_zone_box(person.bbox_xyxy, neg_cls)
-                _explicit_neg = any(
-                    d.class_name == neg_cls and compute_ioa(d.bbox_xyxy, neg_zone) >= self.ioa_threshold
-                    for d in detections
-                )
-                if _explicit_neg or not has_ppe:
-                    missing.append(req)
-            else:
-                missing.append(req)
-        return missing
+        if anchor == "hands":
+            has_anchor = any(
+                (d.class_name == "hands" or d.class_id == 2)
+                and compute_ioa(d.bbox_xyxy, person.bbox_xyxy) >= self.ioa_threshold
+                for d in detections
+            )
+            return ComplianceState.VIOLATION if has_anchor else ComplianceState.NOT_VISIBLE
+
+        if anchor == "foot":
+            if py2 >= frame_h - self.edge_margin_px:
+                return ComplianceState.NOT_VISIBLE
+            foot_zone = anatomical_zone_box(person.bbox_xyxy, "foot")
+            has_anchor = any(
+                (d.class_name == "foot" or d.class_id == 3)
+                and compute_ioa(d.bbox_xyxy, foot_zone) >= self.ioa_threshold
+                for d in detections
+            )
+            return ComplianceState.VIOLATION if has_anchor else ComplianceState.NOT_VISIBLE
+
+        if anchor == "torso":
+            person_h = max(0.0, py2 - py1)
+            torso_y2 = py1 + 0.70 * person_h
+            torso_visible = (
+                person_h >= MIN_TORSO_PERSON_HEIGHT_PX
+                and torso_y2 < (frame_h - self.edge_margin_px)
+            )
+            return ComplianceState.VIOLATION if torso_visible else ComplianceState.NOT_VISIBLE
+
+        return ComplianceState.VIOLATION
+
+    def check_person_missing_ppe(
+        self,
+        person: Detection,
+        detections: Sequence[Detection],
+        frame_shape: tuple[int, int] = (1080, 1920),
+    ) -> list[str]:
+        """Return list of missing required PPE items (only where region is visible)."""
+        return [
+            req
+            for req in self.required_ppe
+            if self.evaluate_item_state(person, req, detections, frame_shape) == ComplianceState.VIOLATION
+        ]
 
     def evaluate(
         self,
@@ -146,7 +210,7 @@ class ComplianceRuleEngine:
         timestamp_s: float,
         frame_shape: tuple[int, int],
     ) -> tuple[list[ConfirmedViolation], dict[str, list[str]]]:
-        """Evaluate all tracked persons in a frame.
+        """Evaluate all tracked persons in a frame using strict logical OR over visible regions.
 
         Returns:
             (confirmed_violations, per_track_missing_map)
@@ -166,15 +230,20 @@ class ComplianceRuleEngine:
             if not self.is_in_roi(person.bbox_xyxy, frame_w, frame_h):
                 continue
 
-            missing_now = self.check_person_missing_ppe(person, detections)
-            per_track_missing[track_label] = missing_now
-            missing_set = set(missing_now)
+            missing_now: list[str] = []
 
             for req in self.required_ppe:
+                state = self.evaluate_item_state(person, req, detections, frame_shape)
+                if state == ComplianceState.NOT_VISIBLE:
+                    # Pause sampling on occlusion/crop so it never triggers or skews hysteresis
+                    continue
+
+                is_violating = state == ComplianceState.VIOLATION
+                if is_violating:
+                    missing_now.append(req)
+
                 vtype = f"missing_{req}"
                 key = (self.camera_id, track_label, vtype)
-                is_violating = req in missing_set
-
                 buf = self._windows.setdefault(key, deque())
                 buf.append((timestamp_s, is_violating))
                 while buf and (timestamp_s - buf[0][0]) > self.window_sec:
@@ -190,7 +259,7 @@ class ComplianceRuleEngine:
                     last_ts = self._last_alert_ts.get(key, -1e12)
                     if (timestamp_s - last_ts) >= self.cooldown_sec:
                         self._last_alert_ts[key] = timestamp_s
-                        severity = "CRITICAL" if req in {"helmet", "safety_glasses"} else "WARNING"
+                        severity = "CRITICAL" if req in {"welding_helmet", "safety_glasses"} else "WARNING"
                         confirmed.append(
                             ConfirmedViolation(
                                 camera_id=self.camera_id,
@@ -203,5 +272,7 @@ class ComplianceRuleEngine:
                                 severity=severity,
                             )
                         )
+
+            per_track_missing[track_label] = missing_now
 
         return confirmed, per_track_missing

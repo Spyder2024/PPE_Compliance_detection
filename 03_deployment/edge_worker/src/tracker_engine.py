@@ -13,17 +13,15 @@ import numpy as np
 
 CANONICAL_CLASSES: dict[int, str] = {
     0: "person",
-    1: "head",
-    2: "face",
-    3: "hands",
-    4: "foot",
-    5: "safety_glasses",
+    1: "face",
+    2: "hands",
+    3: "foot",
+    4: "safety_glasses",
+    5: "apron_coat",
     6: "gloves",
     7: "safety_shoes",
-    8: "apron_coat",
-    9: "helmet",
-    10: "earmuffs",
-    11: "no_apron",
+    8: "welding_helmet",
+    9: "earmuffs",
 }
 
 
@@ -80,7 +78,7 @@ class PPETrackerEngine:
             return []
 
         res = results[0]
-        names = getattr(res, "names", None) or CANONICAL_CLASSES
+        names = getattr(res, "names", None) or getattr(model, "names", None) or CANONICAL_CLASSES
         boxes = res.boxes
         if boxes is None or len(boxes) == 0:
             return []

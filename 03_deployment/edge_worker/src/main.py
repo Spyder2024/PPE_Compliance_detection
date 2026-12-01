@@ -261,13 +261,24 @@ async def ws_ingest_camera(ws: WebSocket, camera_id: str) -> None:
         buf.remote_connected = False
 
 
+SHORT_VIOLATION_LABELS: dict[str, str] = {
+    "safety_glasses": "NO GOGGLES",
+    "apron_coat": "NO APRON",
+    "gloves": "NO GLOVES",
+    "safety_shoes": "NO SHOES",
+    "welding_helmet": "NO HELMET",
+    "earmuffs": "NO EARMUFFS",
+}
+PPE_DISPLAY_NAMES = set(SHORT_VIOLATION_LABELS.keys())
+
+
 def render_annotated_preview(
     blurred_frame: np.ndarray,
     detections: list[Detection],
     roi_polygon: list[list[float]],
     per_track_missing: dict[str, list[str]],
 ) -> np.ndarray:
-    """Draw ROI polygon, anonymous Track_ID boxes, and compliance labels on an already-blurred frame."""
+    """Draw ROI polygon, detected PPE boxes, anonymous Track_ID boxes, and compact status badges on an already-blurred frame."""
     canvas = blurred_frame.copy()
     h, w = canvas.shape[:2]
 
@@ -279,13 +290,21 @@ def render_annotated_preview(
         cv2.polylines(canvas, [pts], isClosed=True, color=(255, 180, 0), thickness=2)
 
     for det in detections:
+        if det.class_name in PPE_DISPLAY_NAMES:
+            x1, y1, x2, y2 = (int(v) for v in det.bbox_xyxy)
+            cv2.rectangle(canvas, (x1, y1), (x2, y2), (200, 180, 0), 1)
+            continue
         if det.class_id != 0 and det.class_name != "person":
             continue
         x1, y1, x2, y2 = (int(v) for v in det.bbox_xyxy)
         track_label = f"Track_{det.track_id}" if det.track_id is not None else "Track_?"
         missing = per_track_missing.get(track_label, [])
         color = (0, 0, 220) if missing else (0, 180, 0)
-        status_txt = f"{track_label} | MISSING: {','.join(missing)}" if missing else f"{track_label} | OK"
+        if missing:
+            badges = ", ".join(SHORT_VIOLATION_LABELS.get(m, f"NO {m.upper()}") for m in missing)
+            status_txt = f"{track_label} | {badges}"
+        else:
+            status_txt = f"{track_label} | COMPLIANT"
         cv2.rectangle(canvas, (x1, y1), (x2, y2), color, 2)
         cv2.putText(
             canvas,
@@ -375,6 +394,7 @@ def _build_rules(cam_cfg: dict[str, Any]) -> tuple[ComplianceRuleEngine, list[li
         min_ratio=float(cam_cfg.get("min_ratio", cam_cfg.get("hysteresis_violation_ratio", 0.75))),
         min_samples=int(cam_cfg.get("min_samples", 4)),
         cooldown_sec=float(cam_cfg.get("cooldown_sec", 60.0)),
+        edge_margin_px=int(cam_cfg.get("edge_margin_px", 15)),
     )
     return rules, roi_polygon
 

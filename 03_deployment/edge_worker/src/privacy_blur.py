@@ -1,4 +1,4 @@
-"""Mandatory pre-write privacy anonymizer: Gaussian blur on face/head + upper-25% person fallback."""
+"""Mandatory pre-write privacy anonymizer: Gaussian blur on face (ID 1) + upper-25% person fallback."""
 
 from __future__ import annotations
 
@@ -9,8 +9,8 @@ import numpy as np
 
 from .tracker_engine import Detection
 
-FACE_HEAD_IDS = {1, 2}
-FACE_HEAD_NAMES = {"head", "face"}
+FACE_IDS = {1}
+FACE_NAMES = {"face"}
 PERSON_IDS = {0}
 PERSON_NAMES = {"person"}
 
@@ -59,35 +59,35 @@ def anonymize_frame(
 ) -> np.ndarray:
     """Return a privacy-blurred copy of `frame` before disk write or MJPEG streaming.
 
-    1. Blurs every detected `face` (ID 2) and `head` (ID 1) bounding box with 10% padding.
-    2. Fallback: for any `person` (ID 0) box lacking an overlapping face/head box, blurs
+    1. Blurs every detected `face` (ID 1) bounding box with 10% padding.
+    2. Fallback: for any `person` (ID 0) box lacking an overlapping face box, blurs
        the upper 25% of that `person` box.
     """
     output = frame.copy()
 
-    face_head_boxes: list[tuple[float, float, float, float]] = []
+    face_boxes: list[tuple[float, float, float, float]] = []
     person_boxes: list[tuple[float, float, float, float]] = []
 
     for det in detections:
-        if det.class_id in FACE_HEAD_IDS or det.class_name in FACE_HEAD_NAMES:
-            face_head_boxes.append(det.bbox_xyxy)
+        if det.class_id in FACE_IDS or det.class_name in FACE_NAMES:
+            face_boxes.append(det.bbox_xyxy)
         elif det.class_id in PERSON_IDS or det.class_name in PERSON_NAMES:
             person_boxes.append(det.bbox_xyxy)
 
-    # 1. Blur all detected face/head boxes with 10% padding
-    for x1, y1, x2, y2 in face_head_boxes:
+    # 1. Blur all detected face boxes with 10% padding
+    for x1, y1, x2, y2 in face_boxes:
         bw = max(0.0, x2 - x1)
         bh = max(0.0, y2 - y1)
         px = bw * pad_ratio
         py = bh * pad_ratio
         _blur_region(output, x1 - px, y1 - py, x2 + px, y2 + py, kernel_size)
 
-    # 2. Mandatory upper-25% fallback for persons with no overlapping face/head box
+    # 2. Mandatory upper-25% fallback for persons with no overlapping face box
     for px1, py1, px2, py2 in person_boxes:
-        has_face_or_head = any(
-            _boxes_overlap((px1, py1, px2, py2), fh) for fh in face_head_boxes
+        has_face = any(
+            _boxes_overlap((px1, py1, px2, py2), fb) for fb in face_boxes
         )
-        if not has_face_or_head:
+        if not has_face:
             top_25_y2 = py1 + 0.25 * max(0.0, py2 - py1)
             _blur_region(output, px1, py1, px2, top_25_y2, kernel_size)
 
