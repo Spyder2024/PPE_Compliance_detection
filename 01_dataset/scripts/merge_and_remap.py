@@ -213,6 +213,7 @@ def merge_datasets(config_path: Path, raw_dir: Path, merged_dir: Path) -> dict[s
 
     seen_hashes: set[str] = set()
     used_filenames: set[str] = set()
+    source_provenance: dict[str, dict[str, str]] = {}
 
     global_stats: dict[str, Any] = {
         "generated_at_utc": datetime.now(timezone.utc).isoformat(),
@@ -326,6 +327,7 @@ def merge_datasets(config_path: Path, raw_dir: Path, merged_dir: Path) -> dict[s
                 dst_img = merged_dir / "images" / split_name / f"{stem}{suffix}"
                 dst_lbl = merged_dir / "labels" / split_name / f"{stem}.txt"
                 shutil.copy2(img_path, dst_img)
+                source_provenance[stem] = {"source": ds_name, "split": split_name}
                 lines = [
                     f"{cls_id} {cx:.6f} {cy:.6f} {w:.6f} {h:.6f}"
                     for cls_id, cx, cy, w, h in boxes
@@ -376,10 +378,16 @@ def merge_datasets(config_path: Path, raw_dir: Path, merged_dir: Path) -> dict[s
         "dropped_class_counts": dict(global_stats["dropped_class_counts"].most_common()),
         "unmapped_class_drops": dict(global_stats["unmapped_class_drops"].most_common()),
     }
+    provenance_path = merged_dir / "source_provenance.json"
+    provenance_path.write_text(json.dumps(source_provenance, indent=2) + "\n", encoding="utf-8")
+
     report_path = merged_dir / "merge_report.json"
-    report_path.write_text(json.dumps(report, indent=2) + "\n", encoding="utf-8")
+    report_v2_path = merged_dir / "merge_report_v2.json"
+    report_json = json.dumps(report, indent=2) + "\n"
+    report_path.write_text(report_json, encoding="utf-8")
+    report_v2_path.write_text(report_json, encoding="utf-8")
     print(f"\nMerged dataset ready at {merged_dir}")
-    print(f"Total splits: {report['splits']} | Report: {report_path}")
+    print(f"Total splits: {report['splits']} | Provenance: {provenance_path} | Report: {report_v2_path}")
     return report
 
 

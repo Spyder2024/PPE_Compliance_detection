@@ -1,0 +1,244 @@
+{
+  "generated_at_utc": "2026-12-01T14:24:38.670918+00:00",
+  "raw_dir": "D:\\COEP TECH\\COURSE WORK\\Programming\\FINAL_YEAR_PROJECT\\CONSTRUCTION_PPE\\01_dataset\\raw",
+  "datasets": {
+    "kaggle_ppe_v1": {
+      "dataset": "kaggle_ppe_v1",
+      "image_count": 17264,
+      "label_count": 17264,
+      "missing_label_count": 0,
+      "orphan_label_count": 0,
+      "empty_label_files": 465,
+      "corrupt_image_count": 0,
+      "corrupt_images_sample": [],
+      "original_classes": {
+        "0": "boots",
+        "1": "gloves",
+        "2": "goggles",
+        "3": "helmet",
+        "4": "person",
+        "5": "vest"
+      },
+      "annotation_stats": {
+        "total_instances": 64677,
+        "bbox_lines_5val": 140,
+        "polygon_lines_gt5val": 64537,
+        "malformed_lines": 0,
+        "out_of_range_class_ids": 0,
+        "out_of_bounds_coords": 0
+      },
+      "class_distribution": {
+        "vest": 15296,
+        "helmet": 14002,
+        "boots": 12471,
+        "goggles": 9339,
+        "person": 7404,
+        "gloves": 6165
+      }
+    },
+    "masters_lab_ppe": {
+      "dataset": "masters_lab_ppe",
+      "image_count": 1576,
+      "label_count": 1576,
+      "missing_label_count": 0,
+      "orphan_label_count": 0,
+      "empty_label_files": 0,
+      "corrupt_image_count": 0,
+      "corrupt_images_sample": [],
+      "original_classes": {
+        "0": "Glasses",
+        "1": "Gloves",
+        "2": "Lab Coat",
+        "3": "Mask",
+        "4": "No Glasses",
+        "5": "No Gloves",
+        "6": "No Lab Coat",
+        "7": "No Mask",
+        "8": "Person",
+        "9": "Shoes"
+      },
+      "annotation_stats": {
+        "total_instances": 7416,
+        "bbox_lines_5val": 7416,
+        "polygon_lines_gt5val": 0,
+        "malformed_lines": 0,
+        "out_of_range_class_ids": 0,
+        "out_of_bounds_coords": 0
+      },
+      "class_distribution": {
+        "Gloves": 3036,
+        "Shoes": 1563,
+        "Mask": 936,
+        "Glasses": 630,
+        "Lab Coat": 599,
+        "Person": 263,
+        "No Lab Coat": 134,
+        "No Glasses": 129,
+        "No Mask": 77,
+        "No Gloves": 49
+      }
+    },
+    "ppe_by_laboratory": {
+      "dataset": "ppe_by_laboratory",
+      "image_count": 2223,
+      "label_count": 2223,
+      "missing_label_count": 0,
+      "orphan_label_count": 0,
+      "empty_label_files": 32,
+      "corrupt_image_count": 0,
+      "corrupt_images_sample": [],
+      "original_classes": {
+        "0": "Safety_Glasses",
+        "1": "face_mask",
+        "2": "gloves",
+        "3": "goggles",
+        "4": "lab_coat",
+        "5": "person"
+      },
+      "annotation_stats": {
+        "total_instances": 6134,
+        "bbox_lines_5val": 6131,
+        "polygon_lines_gt5val": 3,
+        "malformed_lines": 0,
+        "out_of_range_class_ids": 0,
+        "out_of_bounds_coords": 0
+      },
+      "class_distribution": {
+        "gloves": 2421,
+        "person": 1461,
+        "lab_coat": 1274,
+        "face_mask": 537,
+        "goggles": 426,
+        "Safety_Glasses": 15
+      }
+    },
+    "ppe_detection_ua": {
+      "dataset": "ppe_detection_ua",
+      "image_count": 982,
+      "label_count": 982,
+      "missing_label_count": 0,
+      "orphan_label_count": 0,
+      "empty_label_files": 1,
+      "corrupt_image_count": 0,
+      "corrupt_images_sample": [],
+      "original_classes": {
+        "0": "Apron",
+        "1": "Gloves",
+        "2": "Helmet",
+        "3": "No Apron",
+        "4": "No Glasses",
+        "5": "No Gloves",
+        "6": "No Helmet",
+        "7": "No Mask",
+        "8": "Saftey Vest",
+        "9": "Sunglasses"
+      },
+      "annotation_stats": {
+        "total_instances": 6222,
+        "bbox_lines_5val": 3443,
+        "polygon_lines_gt5val": 2779,
+        "malformed_lines": 0,
+        "out_of_range_class_ids": 0,
+        "out_of_bounds_coords": 0
+      },
+      "class_distribution": {
+        "No Helmet": 1375,
+        "No Gloves": 1130,
+        "Gloves": 846,
+        "No Apron": 822,
+        "Helmet": 727,
+        "No Glasses": 575,
+        "Apron": 462,
+        "Sunglasses": 194,
+        "Saftey Vest": 88,
+        "No Mask": 3
+      }
+    },
+    "ppe_welding": {
+      "dataset": "ppe_welding",
+      "image_count": 6316,
+      "label_count": 6316,
+      "missing_label_count": 0,
+      "orphan_label_count": 0,
+      "empty_label_files": 4986,
+      "corrupt_image_count": 0,
+      "corrupt_images_sample": [],
+      "original_classes": {
+        "0": "gloves",
+        "1": "person",
+        "2": "welding",
+        "3": "welding-helmet"
+      },
+      "annotation_stats": {
+        "total_instances": 3572,
+        "bbox_lines_5val": 3572,
+        "polygon_lines_gt5val": 0,
+        "malformed_lines": 0,
+        "out_of_range_class_ids": 0,
+        "out_of_bounds_coords": 0
+      },
+      "class_distribution": {
+        "gloves": 1140,
+        "welding-helmet": 900,
+        "person": 788,
+        "welding": 744
+      }
+    },
+    "sh17": {
+      "dataset": "sh17",
+      "image_count": 8099,
+      "label_count": 8099,
+      "missing_label_count": 0,
+      "orphan_label_count": 0,
+      "empty_label_files": 0,
+      "corrupt_image_count": 0,
+      "corrupt_images_sample": [],
+      "original_classes": {
+        "0": "person",
+        "1": "ear",
+        "2": "ear-mufs",
+        "3": "face",
+        "4": "face-guard",
+        "5": "face-mask",
+        "6": "foot",
+        "7": "tool",
+        "8": "glasses",
+        "9": "gloves",
+        "10": "helmet",
+        "11": "hands",
+        "12": "head",
+        "13": "medical-suit",
+        "14": "shoes",
+        "15": "safety-suit",
+        "16": "safety-vest"
+      },
+      "annotation_stats": {
+        "total_instances": 75994,
+        "bbox_lines_5val": 75994,
+        "polygon_lines_gt5val": 0,
+        "malformed_lines": 0,
+        "out_of_range_class_ids": 0,
+        "out_of_bounds_coords": 0
+      },
+      "class_distribution": {
+        "hands": 15850,
+        "person": 13802,
+        "head": 11985,
+        "face": 8950,
+        "ear": 7730,
+        "tool": 4647,
+        "shoes": 4560,
+        "gloves": 2790,
+        "glasses": 1945,
+        "helmet": 927,
+        "foot": 759,
+        "face-mask": 670,
+        "safety-vest": 530,
+        "ear-mufs": 318,
+        "safety-suit": 240,
+        "medical-suit": 157,
+        "face-guard": 134
+      }
+    }
+  }
+}

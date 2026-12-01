@@ -90,6 +90,26 @@ DATASETS = (
         workspace="surshri280-gmail-com",
         project="ppe-welding",
     ),
+    DatasetSpec(
+        key="masters_lab_ppe",
+        name="Masters Lab PPE",
+        target_name="masters_lab_ppe",
+        source="roboflow:masters-ppe/lab-ppe",
+        workspace="masters-ppe",
+        project="lab-ppe",
+    ),
+    DatasetSpec(
+        key="kaggle_ppe_v1",
+        name="Kaggle PPE Detection v1",
+        target_name="kaggle_ppe_v1",
+        source="kaggle:beyzakucuk/ppe-detection-v1",
+    ),
+    DatasetSpec(
+        key="spearpath_ppe_2",
+        name="Spearpath PPE-2",
+        target_name="spearpath_ppe_2",
+        source="ultralytics:spearpath/ppe-2",
+    ),
 )
 
 
@@ -145,7 +165,14 @@ def _nonempty_directory(path: Path) -> bool:
 
 
 def _has_training_data(path: Path) -> bool:
-    return any(_nonempty_directory(path / folder) for folder in ("images", "train"))
+    if any(_nonempty_directory(path / folder) for folder in ("images", "train")):
+        return True
+    if path.is_dir():
+        return any(
+            p.is_file() and p.suffix.lower() in IMAGE_SUFFIXES
+            for p in path.rglob("*")
+        )
+    return False
 
 
 def _find_sh17_root(staging: Path) -> Path:
@@ -178,6 +205,43 @@ def _find_yolo_root(staging: Path) -> Path:
     )
 
 
+def _find_generic_dataset_root(staging: Path) -> Path:
+    candidates = [staging]
+    candidates.extend(path.parent for path in staging.rglob("data.yaml"))
+    for candidate in candidates:
+        if (candidate / "data.yaml").is_file() and any(
+            (candidate / folder).is_dir() for folder in ("images", "train")
+        ):
+            return candidate
+    for folder in ("images", "train"):
+        for match in staging.rglob(folder):
+            if match.is_dir():
+                return match.parent
+    if any(p.is_file() and p.suffix.lower() in IMAGE_SUFFIXES for p in staging.rglob("*")):
+        return staging
+    raise ValueError(f"No images or YOLO directories found in {staging}.")
+
+
+def _download_kaggle_dataset(slug: str, staging: Path) -> Path:
+    try:
+        from kaggle.api.kaggle_api_extended import KaggleApi
+
+        api = KaggleApi()
+        api.authenticate()
+        api.dataset_download_files(
+            slug,
+            path=str(staging),
+            unzip=True,
+            quiet=False,
+        )
+    except Exception as exc:
+        raise RuntimeError(
+            f"Kaggle download failed for {slug} ({type(exc).__name__}: {exc}). "
+            "Check your Kaggle credentials and dataset access, then retry."
+        ) from None
+    return _find_generic_dataset_root(staging)
+
+
 def _download_sh17(staging: Path) -> Path:
     try:
         from kaggle.api.kaggle_api_extended import KaggleApi
@@ -199,6 +263,38 @@ def _download_sh17(staging: Path) -> Path:
     return _find_sh17_root(staging)
 
 
+def _download_ultralytics_spearpath(staging: Path) -> Path | None:
+    """Attempt public/API download of spearpath/ppe-2; return None if auth-gated."""
+    import urllib.request
+    import zipfile
+
+    candidate_urls = [
+        "https://hub.ultralytics.com/datasets/spearpath/ppe-2",
+        "https://platform.ultralytics.com/spearpath/ppe-2/export?format=yolov8",
+        "https://api.ultralytics.com/v1/datasets/spearpath/ppe-2/download",
+    ]
+    api_key = os.environ.get("ULTRALYTICS_API_KEY", "").strip()
+    headers = {"User-Agent": "Mozilla/5.0"}
+    if api_key:
+        headers["x-api-key"] = api_key
+
+    for url in candidate_urls:
+        try:
+            req = urllib.request.Request(url, headers=headers)
+            with urllib.request.urlopen(req, timeout=20) as resp:
+                ctype = (resp.headers.get("Content-Type") or "").lower()
+                if "zip" in ctype or "octet-stream" in ctype:
+                    zip_path = staging / "spearpath_ppe_2.zip"
+                    zip_path.write_bytes(resp.read())
+                    with zipfile.ZipFile(zip_path, "r") as zf:
+                        zf.extractall(staging)
+                    zip_path.unlink(missing_ok=True)
+                    return _find_generic_dataset_root(staging)
+        except Exception:
+            continue
+    return None
+
+
 def _version_number(version: Any) -> int:
     value = getattr(version, "version", None)
     if value is None and isinstance(version, dict):
@@ -211,6 +307,126 @@ def _version_number(version: Any) -> int:
         ) from exc
 
 
+def _download_roboflow_unversioned(spec: DatasetSpec, staging: Path) -> tuple[Path, int]:
+    """Fallback downloader via Roboflow Search + Image API when project has 0 generated versions."""
+    from concurrent.futures import ThreadPoolExecutor, as_completed
+    import requests
+
+    api_key = os.environ["ROBOFLOW_API_KEY"]
+    base = f"https://api.roboflow.com/{spec.workspace}/{spec.project}"
+
+    meta_resp = requests.get(f"{base}?api_key={api_key}", timeout=30)
+    meta_resp.raise_for_status()
+    meta = meta_resp.json()
+    proj = meta.get("project", {})
+    raw_classes = sorted((proj.get("classes") or {}).keys())
+    if not raw_classes:
+        raise ValueError(f"No classes found in Roboflow project {spec.workspace}/{spec.project}.")
+    class_to_idx = {name: i for i, name in enumerate(raw_classes)}
+
+    image_entries: list[dict[str, Any]] = []
+    seen_ids: set[str] = set()
+    offset = 0
+    limit = 250
+    while True:
+        s_resp = requests.post(
+            f"{base}/search?api_key={api_key}",
+            json={"offset": offset, "limit": limit},
+            timeout=30,
+        )
+        s_resp.raise_for_status()
+        s_data = s_resp.json()
+        results = s_data.get("results") or []
+        if not results:
+            break
+        for item in results:
+            img_id = item.get("id")
+            if img_id and img_id not in seen_ids:
+                seen_ids.add(img_id)
+                image_entries.append(item)
+        offset += len(results)
+        total = int(s_data.get("total") or 0)
+        if offset >= total:
+            break
+
+    if not image_entries:
+        raise ValueError(f"Roboflow search returned 0 images for {spec.workspace}/{spec.project}.")
+
+    session = requests.Session()
+    adapter = requests.adapters.HTTPAdapter(pool_connections=24, pool_maxsize=24)
+    session.mount("https://", adapter)
+
+    def _fetch_one(item: dict[str, Any]) -> bool:
+        img_id = item["id"]
+        resp = session.get(f"{base}/images/{img_id}?api_key={api_key}", timeout=30)
+        if resp.status_code != 200:
+            return False
+        img_obj = resp.json().get("image") or {}
+        url = (img_obj.get("urls") or {}).get("original")
+        if not url:
+            return False
+        split = img_obj.get("split") or item.get("split") or "train"
+        if split not in {"train", "valid", "test"}:
+            split = "train"
+        ann = img_obj.get("annotation") or {}
+        img_w = float(ann.get("width") or 0)
+        img_h = float(ann.get("height") or 0)
+        boxes = ann.get("boxes") or []
+        if img_w <= 0 or img_h <= 0:
+            return False
+
+        img_bytes_resp = session.get(url, timeout=30)
+        if img_bytes_resp.status_code != 200:
+            return False
+
+        orig_name = Path(img_obj.get("name") or f"{img_id}.jpg").name
+        ext = Path(orig_name).suffix or ".jpg"
+        stem = f"{Path(orig_name).stem}_{img_id[:6]}"
+
+        img_dir = staging / split / "images"
+        lbl_dir = staging / split / "labels"
+        img_dir.mkdir(parents=True, exist_ok=True)
+        lbl_dir.mkdir(parents=True, exist_ok=True)
+
+        (img_dir / f"{stem}{ext}").write_bytes(img_bytes_resp.content)
+        yolo_lines: list[str] = []
+        for box in boxes:
+            label = box.get("label")
+            if label not in class_to_idx:
+                continue
+            cid = class_to_idx[label]
+            cx = max(0.0, min(1.0, float(box["x"]) / img_w))
+            cy = max(0.0, min(1.0, float(box["y"]) / img_h))
+            bw = max(0.0, min(1.0, float(box["width"]) / img_w))
+            bh = max(0.0, min(1.0, float(box["height"]) / img_h))
+            yolo_lines.append(f"{cid} {cx:.6f} {cy:.6f} {bw:.6f} {bh:.6f}")
+        (lbl_dir / f"{stem}.txt").write_text("\n".join(yolo_lines) + ("\n" if yolo_lines else ""), encoding="utf-8")
+        return True
+
+    print(f"Found {len(image_entries)} images in {spec.workspace}/{spec.project}; downloading...", flush=True)
+    fetched = 0
+    done_count = 0
+    with ThreadPoolExecutor(max_workers=16) as pool:
+        futures = [pool.submit(_fetch_one, item) for item in image_entries]
+        for fut in as_completed(futures):
+            done_count += 1
+            if fut.result():
+                fetched += 1
+            if done_count % 250 == 0 or done_count == len(image_entries):
+                print(f"  [{spec.key}] {done_count}/{len(image_entries)} processed ({fetched} saved)", flush=True)
+
+    data_yaml = {
+        "nc": len(raw_classes),
+        "names": raw_classes,
+        "train": "train/images",
+        "val": "valid/images",
+        "test": "test/images",
+    }
+    (staging / "data.yaml").write_text(yaml.safe_dump(data_yaml, sort_keys=False), encoding="utf-8")
+    print(f"Downloaded {fetched}/{len(image_entries)} images via Roboflow Image API for {spec.name}.")
+    return _find_yolo_root(staging), 0
+
+
 def _download_roboflow(spec: DatasetSpec, staging: Path) -> tuple[Path, int]:
     try:
         from roboflow import Roboflow
@@ -219,14 +435,15 @@ def _download_roboflow(spec: DatasetSpec, staging: Path) -> tuple[Path, int]:
         project = rf.workspace(spec.workspace).project(spec.project)
         versions = project.versions()
         if not versions:
-            raise ValueError("The Roboflow project has no dataset versions.")
+            print(f"{spec.name} has 0 published Roboflow versions; using Search + Image API fallback...")
+            return _download_roboflow_unversioned(spec, staging)
         latest = max(versions, key=_version_number)
         version_number = _version_number(latest)
         latest.download("yolov8", location=str(staging), overwrite=True)
     except Exception as exc:
         raise RuntimeError(
             f"Roboflow download failed for {spec.name} "
-            f"({type(exc).__name__}). Check the API key, Universe access, "
+            f"({type(exc).__name__}: {exc}). Check the API key, Universe access, "
             "and project availability."
         ) from None
     return _find_yolo_root(staging), version_number
@@ -262,7 +479,7 @@ def _class_mapping(dataset_root: Path, *, sh17: bool) -> dict[str, str]:
                 return {str(index): name for index, name in sorted(indexed)}
     if sh17:
         return {str(index): name for index, name in enumerate(SH17_CLASSES)}
-    raise ValueError(f"No valid class list found in {dataset_root / 'data.yaml'}.")
+    return {}
 
 
 def _count_images(dataset_root: Path) -> int:
@@ -457,6 +674,20 @@ def download_all(*, force: bool) -> None:
             try:
                 if spec.key == "sh17":
                     dataset_root = _download_sh17(staging)
+                    version_number = None
+                elif spec.source.startswith("kaggle:"):
+                    slug = spec.source.split(":", 1)[1]
+                    dataset_root = _download_kaggle_dataset(slug, staging)
+                    version_number = None
+                elif spec.source.startswith("ultralytics:"):
+                    dataset_root_opt = _download_ultralytics_spearpath(staging)
+                    if dataset_root_opt is None:
+                        print(
+                            f"[SKIP] {spec.name} ({spec.source}) is auth-gated or not publicly downloadable as a zip. "
+                            f"Place files manually in {spec.target} if desired; skipping gracefully."
+                        )
+                        continue
+                    dataset_root = dataset_root_opt
                     version_number = None
                 else:
                     dataset_root, version_number = _download_roboflow(spec, staging)
