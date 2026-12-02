@@ -1,0 +1,656 @@
+\documentclass[12pt,a4paper,oneside]{report}
+
+\usepackage[utf8]{inputenc}
+\usepackage[T1]{fontenc}
+\usepackage{lmodern}
+\usepackage[left=1.25in,right=1in,top=1in,bottom=1in]{geometry}
+\usepackage{setspace}
+\usepackage{graphicx}
+\usepackage{booktabs}
+\usepackage{longtable}
+\usepackage{array}
+\usepackage{tabularx}
+\usepackage{amsmath}
+\usepackage{amssymb}
+\usepackage{caption}
+\usepackage{subcaption}
+\usepackage{tikz}
+\usetikzlibrary{arrows.meta,positioning,shapes.geometric,fit,backgrounds}
+\usepackage{listings}
+\usepackage{xcolor}
+\usepackage{fancyhdr}
+\usepackage{cite}
+\usepackage[hidelinks]{hyperref}
+
+\graphicspath{{../02_model_training/reports/plots_v2/}}
+\onehalfspacing
+
+\setlength{\headheight}{13.6pt}
+\pagestyle{fancy}
+\fancyhf{}
+\fancyhead[L]{\small\textit{Real-Time Manufacturing Lab PPE Compliance Monitoring}}
+\fancyhead[R]{\small\textit{COEP Technological University}}
+\fancyfoot[C]{\thepage}
+\renewcommand{\headrulewidth}{0.4pt}
+
+\fancypagestyle{plain}{
+  \fancyhf{}
+  \fancyfoot[C]{\thepage}
+  \renewcommand{\headrulewidth}{0pt}
+}
+
+\lstset{
+  basicstyle=\ttfamily\small,
+  breaklines=true,
+  frame=single,
+  backgroundcolor=\color{gray!5}
+}
+
+\begin{document}
+
+% ============================================================================
+% FRONT MATTER (ROMAN NUMERALS)
+% ============================================================================
+\pagenumbering{roman}
+
+% --- TITLE PAGE ---
+\begin{titlepage}
+\centering
+\vspace*{0.4cm}
+
+% Clean TikZ Institutional Crest Placeholder (zero external image dependency)
+\begin{tikzpicture}
+  \draw[line width=1.2pt, color=black!75] (0,0) circle (1.05cm);
+  \draw[line width=0.6pt, color=black!55] (0,0) circle (0.92cm);
+  \node[align=center, font=\bfseries\small] at (0,0) {COEP\\TECH\\1854};
+\end{tikzpicture}
+
+\vspace{0.5cm}
+{\large \textbf{COEP TECHNOLOGICAL UNIVERSITY, PUNE}}\\[0.15cm]
+{\normalsize (A Unitary Public University of Government of Maharashtra, Estd. 1854)}\\[0.25cm]
+{\normalsize \textbf{Department of Mechanical Engineering}}
+
+\vspace{0.9cm}
+{\normalsize A Final-Year B.Tech Project Report on}
+
+\vspace{0.4cm}
+{\Large \textbf{Real-Time Manufacturing Lab PPE Compliance Monitoring via Edge Object Tracking and Visibility-Gated Spatial-Temporal Analytics}}
+
+\vspace{0.3cm}
+{\normalsize \textit{Evolution from Dual-Track Safety Monitoring to a Privacy-Preserving Edge \& Cloud Deployment Framework}}
+
+\vspace{0.8cm}
+{\normalsize Submitted in partial fulfillment of the requirements for the degree of}\\[0.15cm]
+{\normalsize \textbf{Bachelor of Technology in Robotics and Artificial Intelligence}}
+
+\vspace{0.8cm}
+\begin{tabular}{ll}
+\toprule
+\textbf{Student Name} & \textbf{MIS Number} \\
+\midrule
+More Kshitij & 612302037 \\
+Patadiya Vishesh & 612302042 \\
+Tanpure Anushka & 612302062 \\
+Waghchaure Saraswati & 612302067 \\
+\bottomrule
+\end{tabular}
+
+\vspace{0.8cm}
+{\normalsize \textbf{Under the Guidance of}}\\[0.15cm]
+{\large \textbf{Dr. S. S. Mohite}}\\[0.1cm]
+{\normalsize Department of Mechanical Engineering}
+
+\vfill
+{\normalsize Academic Year 2025--2026}
+\end{titlepage}
+
+% --- CERTIFICATE PAGE ---
+\newpage
+\thispagestyle{plain}
+\begin{center}
+{\large \textbf{COEP TECHNOLOGICAL UNIVERSITY, PUNE}}\\[0.15cm]
+{\normalsize \textbf{Department of Mechanical Engineering}}\\[0.4cm]
+{\Large \textbf{CERTIFICATE}}
+\end{center}
+
+\vspace{0.4cm}
+\noindent This is to certify that the 6-credit Final-Year B.Tech project report entitled \textbf{``Real-Time Manufacturing Lab PPE Compliance Monitoring via Edge Object Tracking and Visibility-Gated Spatial-Temporal Analytics''} submitted by:
+
+\begin{center}
+\begin{tabular}{ll}
+More Kshitij (612302037) & Patadiya Vishesh (612302042) \\
+Tanpure Anushka (612302062) & Waghchaure Saraswati (612302067) \\
+\end{tabular}
+\end{center}
+
+\noindent in partial fulfillment of the requirements for the award of the degree of \textbf{Bachelor of Technology in Robotics and Artificial Intelligence} at \textbf{COEP Technological University, Pune}, is an authentic record of bonafide work carried out under my supervision and guidance during the academic year 2025--2026.
+
+\vspace{1.8cm}
+\noindent
+\begin{tabularx}{\textwidth}{X X}
+\textbf{Dr. S. S. Mohite} & \textbf{Head of Department} \\
+Project Guide & Department of Mechanical Engineering \\
+Department of Mechanical Engineering & COEP Technological University, Pune \\
+\end{tabularx}
+
+\vspace{1.6cm}
+\noindent
+\begin{tabularx}{\textwidth}{X X}
+\textbf{External Examiner} & Date: \rule{3.2cm}{0.4pt} \\
+Name \& Signature & Place: Pune \\
+\end{tabularx}
+
+% --- ACKNOWLEDGEMENT ---
+\chapter*{Acknowledgement}
+\addcontentsline{toc}{chapter}{Acknowledgement}
+
+We express our sincere gratitude to our project guide, \textbf{Dr. S. S. Mohite}, Department of Mechanical Engineering, COEP Technological University, Pune, for his continuous mentorship, technical guidance, and constructive feedback throughout both semesters of this 6-credit B.Tech capstone project. His emphasis on deployable engineering rigor shaped the transition from mid-semester prototypes to a complete, privacy-preserving real-time compliance system.
+
+We are thankful to the Head of Department and the faculty of the Department of Mechanical Engineering and the Robotics and Artificial Intelligence program for providing laboratory context, academic review checkpoints, and computational resources. Finally, we acknowledge the open-source communities behind Ultralytics YOLO, ByteTrack, FastAPI, React, and the public industrial safety datasets (SH17, PPE by Laboratory, PPE Detection UA, PPE-Welding, Masters Lab PPE, and Kaggle PPE Detection v1) that enabled reproducible training and evaluation.
+
+% --- ABSTRACT ---
+\chapter*{Abstract}
+\addcontentsline{toc}{chapter}{Abstract}
+
+Industrial and university manufacturing laboratories---including CNC turning bays, milling cells, and welding stations---require continuous verification of Personal Protective Equipment (PPE) such as safety glasses, lab coats or aprons, protective gloves, safety shoes, welding helmets, and earmuffs. Manual supervision cannot scale across concurrent laboratory bays, while naive frame-by-frame object detectors suffer from alert storms under brief occlusions, false non-compliance alarms on waist-up camera crops, and privacy risks when storing unblurred campus surveillance footage.
+
+This report presents a production-ready, privacy-preserving \textbf{Real-Time Manufacturing Lab PPE Compliance System} engineered for commodity edge hardware (Windows~11 and NVIDIA RTX~3050 6\,GB GPU) as well as zero-GPU cloud-bridged classrooms. Following mid-semester exploration of dual-track safety monitoring (UCF-Crime anomaly exploration, MobileNetV2 road-accident classification, and an 11-class construction-PPE baseline), the end-semester architecture consolidates around a unified \textbf{10-class Visibility-Gated Canonical Taxonomy} (4 anatomical visibility anchors---\texttt{person}, \texttt{face}, \texttt{hands}, \texttt{foot}---and 6 manufacturing PPE classes---\texttt{safety\_glasses}, \texttt{apron\_coat}, \texttt{gloves}, \texttt{safety\_shoes}, \texttt{welding\_helmet}, \texttt{earmuffs}). A sanitized 6-source corpus of 14,592 unique images (\texttt{11,675} train / \texttt{1,460} val / \texttt{1,457} test) is harmonized using polygon-to-bbox conversion, SHA-256 deduplication, and \textbf{2-Teacher Bidirectional Cross-Dataset Pseudo-Labeling} (\texttt{+7,089} train-only boxes).
+
+Trained on this corpus, the final YOLO26s detector achieves \textbf{0.7004 mAP@0.5} and \textbf{0.5001 mAP@0.5:0.95} (\texttt{0.9150} AP@0.5 on \texttt{apron\_coat}, \texttt{0.8550} on \texttt{gloves}, \texttt{0.9049} on \texttt{welding\_helmet}, \texttt{0.7295} on \texttt{safety\_glasses}) while running at \textbf{63.50 FPS (FP32, 15.75 ms)} and \textbf{56.76 FPS (FP16, 17.62 ms, 71.3 MB VRAM)} on the RTX~3050. Paired with ByteTrack multi-object tracking, frame-edge visibility gating, expanded torso overlap matching, and 2.0\,s (75\%) sliding-window hysteresis with 60\,s cooldown, the compliance engine suppresses transient flicker by \textbf{98.24\%} (measured in the v1 ablation study). Privacy-by-design is enforced via anonymous session-scoped \texttt{Track\_ID}s, mandatory pre-write Gaussian face blur (\texttt{51x51} kernel with upper-25\% fallback), SQLite WAL persistence, \texttt{X-API-Key} authentication, 48-hour TTL retention, and a thin React + TypeScript Command Center supporting both local RTX~3050 execution and remote WebSocket camera ingestion.
+
+\tableofcontents
+\listoftables
+\listoffigures
+
+% ============================================================================
+% BODY MATTER (ARABIC NUMERALS)
+% ============================================================================
+\clearpage
+\pagenumbering{arabic}
+
+% ----------------------------------------------------------------------------
+% CHAPTER 1
+% ----------------------------------------------------------------------------
+\chapter{Introduction and Problem Statement}
+
+\section{Industrial and University Laboratory Safety Motivation}
+Manufacturing laboratories within engineering universities and industrial machine shops expose operators and students to rotating spindles, flying metallic chips, optical arc radiation, chemical splashes, and heavy falling workpieces. Statutory occupational standards such as OSHA 29 CFR 1910 Subpart~I \cite{osha2023ppe} mandate hazard-specific Personal Protective Equipment (PPE)---including safety glasses, protective aprons or lab coats, cut- and heat-resistant gloves, steel-toe safety shoes, welding helmets, and hearing protection. In academic workshops at COEP Technological University, batch sizes of 20--40 students rotate across lathe, milling, grinding, and welding bays, making continuous human line-of-sight auditing by a single laboratory instructor impractical.
+
+Automated CCTV-based computer vision offers continuous, non-intrusive compliance auditing. However, deploying off-the-shelf object detectors directly onto campus laboratory feeds introduces four recurring failure modes observed during initial prototyping:
+\begin{enumerate}
+  \item \textbf{Alert Storms from Single-Frame Flicker:} Raw frame-level detectors emit redundant alerts on every video frame (e.g., 5--30 alerts/sec per person) and fail intermittently under single-frame motion blur or tool occlusion.
+  \item \textbf{False Violations on Partial-Body Crops:} Laboratory cameras mounted near workbenches frequently capture waist-up views where a student's feet are below the frame boundary or occluded behind a lathe bed. Naive absence checks falsely flag \texttt{missing\_safety\_shoes} even when feet are not visible.
+  \item \textbf{Domain Mismatch and Partial Annotations:} Public construction PPE datasets focus on high-visibility vests and hardhats rather than indoor lab coats, safety goggles, or welding helmets, while laboratory datasets lack consistent person/face/hand/foot annotations.
+  \item \textbf{Campus Privacy and Secret Hygiene Risks:} Retaining raw surveillance frames with identifiable student faces violates institutional privacy norms, and naive deployments often lack API authentication, credential redaction, or automated evidence expiration.
+\end{enumerate}
+
+\section{Project Evolution: Mid-Semester Prototype to End-Semester System}
+This 6-credit B.Tech project evolved across two structured phases:
+\begin{itemize}
+  \item \textbf{Mid-Semester Exploration:} Initial work explored general video anomaly detection on UCF-Crime \cite{sultani2018ucfcrime} and a dual-track safety prototype combining a single-frame MobileNetV2 \cite{sandler2018mobilenetv2} road-accident classifier (73\% test accuracy, 0.8266 ROC-AUC on 891 Kaggle CCTV images) with an 11-class Construction-PPE detector (48.7 FPS on 1,416 Ultralytics images) using a naive 15-consecutive-frame counter.
+  \item \textbf{End-Semester Consolidation:} Following guide review emphasizing deployable campus laboratory impact, the single-frame road-accident classifier and outdoor construction-only classes (e.g., \texttt{vest}, \texttt{hardhat}) were retired. The system was re-architected into a single-runtime PyTorch/Ultralytics \textbf{Manufacturing Lab PPE Compliance System} (\texttt{01\_dataset/}, \texttt{02\_model\_training/}, \texttt{03\_deployment/}) featuring a 10-class visibility-gated taxonomy, 2-teacher cross-dataset pseudo-labeling, anatomical IoA + sliding-window hysteresis, mandatory pre-write face anonymization, dual local/cloud deployment, and a React + FastAPI SQLite WAL operations console.
+\end{itemize}
+
+% ----------------------------------------------------------------------------
+% CHAPTER 2
+% ----------------------------------------------------------------------------
+\chapter{Objectives and Scope}
+
+\section{Primary Project Objectives}
+The end-semester engineering effort was governed by six verifiable objectives:
+\begin{enumerate}
+  \item \textbf{Unified 10-Class Visibility-Gated Corpus:} Curate, sanitize, deduplicate (SHA-256), and unify 6 heterogeneous PPE datasets into a clean 10-class taxonomy distinguishing 4 anatomical visibility anchors (\texttt{person}, \texttt{face}, \texttt{hands}, \texttt{foot}) from 6 manufacturing PPE classes (\texttt{safety\_glasses}, \texttt{apron\_coat}, \texttt{gloves}, \texttt{safety\_shoes}, \texttt{welding\_helmet}, \texttt{earmuffs}), bridged via train-only 2-teacher bidirectional pseudo-labeling.
+  \item \textbf{Real-Time Edge Inference on RTX 3050 6\,GB:} Train a YOLO26s detector achieving real-time throughput ($>30$\,FPS raw, paced to 4\,FPS per stream) while keeping the live edge vision worker under $\sim$1.5\,GB VRAM.
+  \item \textbf{Visibility-Gated Spatial-Temporal Compliance:} Eliminate waist-up false shoe alerts and single-frame flicker by combining ByteTrack \cite{zhang2022bytetrack} IDs, normalized polygon hazard ROIs, frame-edge clipping guards, expanded torso matching for \texttt{apron\_coat}, and 2.0\,s (75\%) sliding-window hysteresis with 60\,s cooldown.
+  \item \textbf{Privacy-by-Design Campus Surveillance:} Enforce zero facial recognition (anonymous \texttt{Track\_ID}s only), mandatory pre-write Gaussian face/head blur (\texttt{51x51} kernel with upper-25\% person-box fallback), and automated 48-hour TTL evidence retention.
+  \item \textbf{Production Backend \& Thin Command Center:} Build a FastAPI service backed by SQLite WAL (\texttt{PRAGMA journal\_mode=WAL}), \texttt{X-API-Key} authentication, WebSocket live alerts, bulk triage/clear controls, and a React + TypeScript UI containing zero ML/CV imports.
+  \item \textbf{Dual Deployment Modes:} Support both \textbf{Method 1 (Local PC Server)} on an RTX~3050 workstation and \textbf{Method 2 (Online Cloud Server + Zero-GPU Lab Capture Agent)} streaming over WSS TLS via Caddy.
+\end{enumerate}
+
+\section{Project Scope and Boundaries}
+The system targets indoor university and industrial manufacturing bays (CNC/lathe machining, welding, and fabrication). Out-of-distribution (\texttt{Apd 300}) benchmarking and college-specific fine-tuning (\texttt{Model 2}) are architected in \texttt{02\_model\_training/} and explicitly flagged as pending local campus video staging, ensuring zero fabricated metrics in this report.
+
+% ----------------------------------------------------------------------------
+% CHAPTER 3
+% ----------------------------------------------------------------------------
+\chapter{Literature Review and Technical Background}
+
+\section{Real-Time Object Detection and Multi-Object Tracking}
+Single-stage detectors pioneered by YOLO \cite{redmon2016yolo} reformulated object detection as a direct regression problem over spatial grids, enabling real-time inference compared to two-stage R-CNN pipelines. Subsequent architectural refinements---including CSPDarknet backbones, mosaic augmentation \cite{bochkovskiy2020yolov4}, focal loss \cite{lin2017focal}, and generalized IoU regression \cite{rezatofighi2019giou}---culminated in modern anchor-free Ultralytics YOLO architectures \cite{jocher2023ultralytics} well suited for small PPE items such as safety glasses and gloves.
+
+To track compliance over time without re-identifying faces, multi-object tracking (MOT) associates detections across frames. While DeepSORT \cite{wojke2017deepsort} relies on an auxiliary appearance Re-ID CNN (adding VRAM overhead and potential biometric feature leakage), \textbf{ByteTrack} \cite{zhang2022bytetrack} achieves robust association solely through Kalman-filter motion prediction and two-stage IoU matching across both high- and low-confidence detections.
+
+\section{PPE Compliance, Edge Computing, and Privacy by Design}
+Prior PPE studies such as Nath et al. \cite{nath2020deep}, Delhi et al. \cite{delhi2020detection}, and Chen et al. \cite{chen2023ppe} demonstrated strong accuracy for construction hardhats and vests, yet relied on frame-level bounding-box heuristics that break under partial occlusion. Ahmad et al. \cite{ahmad2024sh17} introduced the \textbf{SH17} dataset covering 17 human and PPE classes in manufacturing contexts, providing critical anatomical anchors (\texttt{face}, \texttt{hands}, \texttt{foot}). On the systems side, Shi et al. \cite{shi2016edge} established edge-processing principles for bandwidth and latency reduction, while Cavoukian's \textbf{Privacy by Design} framework \cite{cavoukian2009pbd} mandates proactive data minimization and anonymization prior to persistence.
+
+\section{Structured Literature Comparison}
+Table~\ref{tab:lit_review} summarizes representative prior works and the specific architectural gaps addressed by our system.
+
+\begin{table}[htbp]
+\centering
+\caption{Structured Literature Comparison of Vision-Based Safety and PPE Monitoring Systems}
+\label{tab:lit_review}
+\scriptsize
+\begin{tabularx}{\textwidth}{>{\raggedright\arraybackslash}p{2.3cm} >{\raggedright\arraybackslash}p{2.2cm} >{\raggedright\arraybackslash}p{2.2cm} >{\raggedright\arraybackslash}p{2.6cm} X}
+\toprule
+\textbf{Author (Year)} & \textbf{Method} & \textbf{Dataset} & \textbf{Key Result} & \textbf{Gap Addressed by This Project} \\
+\midrule
+Redmon et al. (2016) \cite{redmon2016yolo} & Single-stage YOLO & PASCAL VOC / COCO & 45\,FPS real-time detection & Base paradigm; lacks temporal tracking and PPE logic. \\
+Sultani et al. (2018) \cite{sultani2018ucfcrime} & MIL Anomaly Ranking & UCF-Crime (1,900 videos) & 75.41\% AUC on surveillance & Explored mid-sem; coarse clip labels cannot verify specific PPE. \\
+Sandler et al. (2018) \cite{sandler2018mobilenetv2} & MobileNetV2 CNN & ImageNet / CCTV & Lightweight classification & Mid-sem accident track (73\% acc); single-frame lacks localization. \\
+Nath et al. (2020) \cite{nath2020deep} & YOLOv3 + Rule Tree & Pictor-v3 (774 imgs) & 72.3\% mAP (hardhat/vest) & Construction-only; no temporal hysteresis or face blur. \\
+Delhi et al. (2020) \cite{delhi2020detection} & YOLOv3 Transfer & Custom Site (2,509 imgs) & 96\% precision (4 classes) & Lacks lab coats, welding gear, and waist-up visibility gating. \\
+Chen et al. (2020) \cite{chen2023ppe} & YOLOv3 + Geometry & Industrial Decomm. & 85.4\% mAP (helmet/vest) & No multi-frame sliding-window hysteresis or TTL privacy storage. \\
+Zhang et al. (2022) \cite{zhang2022bytetrack} & ByteTrack MOT & MOT17 / MOT20 & 80.3 MOTA without Re-ID & Adopted for anonymous \texttt{Track\_ID}s without biometric embeddings. \\
+Ahmad et al. (2024) \cite{ahmad2024sh17} & YOLOv8/v9 on SH17 & SH17 (8,099 imgs, 17 cls) & 70.9\%+ mAP@0.5 & Lacks indoor lab \texttt{apron\_coat}; bridged via our Teacher~B pseudo-labeling. \\
+\textbf{Ours (2026)} & \textbf{YOLO26s + ByteTrack + IoA} & \textbf{6-Source Lab Corpus (14,592 imgs)} & \textbf{0.7004 mAP@0.5, 63.5\,FPS, 98.2\% alert drop} & \textbf{Visibility-gated OR logic, pre-write face blur, dual Local/Cloud.} \\
+\bottomrule
+\end{tabularx}
+\end{table}
+
+% ----------------------------------------------------------------------------
+% CHAPTER 4
+% ----------------------------------------------------------------------------
+\chapter{Dataset Curation, Schema Unification \& Cross-Dataset Pseudo-Labeling}
+
+\section{Mid-Semester Baselines vs. End-Semester 6-Source Corpus}
+During the mid-semester phase, two small standalone datasets were evaluated: a Kaggle CCTV Accident dataset (891 frames) and an Ultralytics Construction-PPE subset (1,416 images). To achieve robust generalization in indoor manufacturing and welding laboratories, the end-semester pipeline (\texttt{01\_dataset/scripts/download\_datasets.py}) curated \textbf{6 labeled sources} totaling \textbf{36,460 raw scanned images}:
+\begin{itemize}
+  \item \textbf{SH17} \cite{ahmad2024sh17} (8,099 raw; 7,991 kept): Rich industrial scenes with \texttt{person}, \texttt{face}, \texttt{head}, \texttt{hands}, \texttt{foot}, \texttt{glasses}, \texttt{gloves}, \texttt{shoes}, \texttt{safety-suit}, \texttt{face-guard}, and \texttt{ear-mufs}.
+  \item \textbf{PPE by Laboratory} (2,223 raw; 2,177 kept): Indoor laboratory \texttt{lab\_coat}, \texttt{goggles}/\texttt{Safety\_Glasses}, \texttt{gloves}, and \texttt{person}.
+  \item \textbf{PPE Detection UA} (982 raw; 686 kept): Workshop \texttt{Apron}, \texttt{Gloves}, and \texttt{No Gloves} (with 2,779 polygon annotations converted to axis-aligned boxes).
+  \item \textbf{Masters Lab PPE} (1,576 raw; 1,576 kept): Downloaded via Roboflow Search + Image API fallback; provides \texttt{Lab Coat}, \texttt{Glasses}, \texttt{Gloves}, \texttt{Shoes}, \texttt{Person}, and \texttt{No Gloves}.
+  \item \textbf{PPE-Welding} (6,316 raw; 662 valid kept): Welding-bay \texttt{person}, \texttt{gloves}, and \texttt{welding-helmet} (4,986 empty background labels filtered out).
+  \item \textbf{Kaggle PPE Detection v1} (17,264 raw; 12,901 valid; deterministically subsampled at \texttt{seed=42} to \texttt{1,500} kept): Contributes \texttt{person}, \texttt{goggles}, \texttt{gloves}, and \texttt{boots} while stripping construction-only \texttt{vest} (15,296) and \texttt{helmet} (14,002) annotations.
+\end{itemize}
+Outdoor construction-only Mendeley (\texttt{zkzghjvpn2}) was intentionally excluded, and unlabeled \texttt{spearpath/ppe-2} (auth-gated) was skipped gracefully.
+
+\section{10-Class Visibility-Gated Canonical Taxonomy}
+All 6 sources were remapped via \texttt{01\_dataset/configs/class\_mapping.yaml} into a unified \textbf{10-class taxonomy} separating \textbf{4 Visibility Anchors} (used to confirm whether a body region is unoccluded before issuing a violation) from \textbf{6 Manufacturing Lab PPE Classes}:
+\begin{itemize}
+  \item \textbf{Visibility Anchors (0--3):} \texttt{0: person}, \texttt{1: face} (merged \texttt{face} + \texttt{head}), \texttt{2: hands} (merged \texttt{hands} + \texttt{No Gloves}), \texttt{3: foot}.
+  \item \textbf{Lab PPE Classes (4--9):} \texttt{4: safety\_glasses}, \texttt{5: apron\_coat}, \texttt{6: gloves}, \texttt{7: safety\_shoes}, \texttt{8: welding\_helmet}, \texttt{9: earmuffs}.
+\end{itemize}
+Construction-only and non-target classes---including \texttt{vest} (15,296), \texttt{helmet} (14,929), \texttt{ear} (7,730), \texttt{tool} (4,647), \texttt{No Helmet} (1,375), \texttt{Mask} (936), \texttt{No Apron} (822), and \texttt{welding} spark (744)---were explicitly dropped and logged in \texttt{audit\_report\_v2.json}.
+
+\section{Sanitized Merge and 2-Teacher Bidirectional Pseudo-Labeling}
+\texttt{01\_dataset/scripts/merge\_and\_remap.py} enforced strict sanitization: converting \textbf{36,161 polygons} to tight bounding boxes, clipping coordinates to $[0,1]$, dropping 41 degenerate boxes ($w \le 0.002$ or $h \le 0.002$), removing 49 intra-image duplicate boxes ($\text{IoU} > 0.95$), and skipping \textbf{710 SHA-256 duplicate images} to prevent train/val/test leakage. Each source was stratified 80\%/10\%/10\% (\texttt{seed=42}), yielding \textbf{14,592 images} (\texttt{11,675} train / \texttt{1,460} val / \texttt{1,457} test).
+
+Because \texttt{sh17} lacks indoor lab coats while lab datasets lack \texttt{face}/\texttt{hands}/\texttt{safety\_shoes} labels, \texttt{01\_dataset/scripts/pseudo\_label\_bridge.py} trained two lightweight \texttt{yolo26n.pt} teachers (15 epochs each, \texttt{seed=42}):
+\begin{itemize}
+  \item \textbf{Teacher A (\texttt{teacher\_a\_sh17.pt}):} Trained on \texttt{sh17} train split; projected missing \texttt{person}, \texttt{face}, \texttt{hands}, \texttt{safety\_shoes}, and \texttt{safety\_glasses} boxes onto the other 5 datasets' \textbf{train splits only} ($\text{conf} \ge 0.65$, $\text{IoU} < 0.45$).
+  \item \textbf{Teacher B (\texttt{teacher\_b\_apron.pt}):} Trained on \texttt{ppe\_by\_laboratory + ppe\_detection\_ua + masters\_lab\_ppe} (\texttt{0.977} val AP@0.5 on \texttt{apron\_coat}); projected missing \texttt{apron\_coat} boxes onto \texttt{sh17}, \texttt{ppe\_welding}, and \texttt{kaggle\_ppe\_v1} \textbf{train splits only}.
+\end{itemize}
+Validation and test splits remained \textbf{100\% human ground truth}. Post-merge verification confirmed \textbf{0 pairing mismatches}, \textbf{0 out-of-range class IDs}, and \textbf{0 out-of-bounds coordinates}.
+
+\begin{table}[htbp]
+\centering
+\caption{Per-Source Dataset Breakdown and Stratified 80/10/10 Splits (\texttt{merge\_summary\_v2.md})}
+\label{tab:sources_v2}
+\small
+\begin{tabular}{llrrrrrr}
+\toprule
+\textbf{Source Dataset} & \textbf{Prefix} & \textbf{Raw} & \textbf{Valid Unique} & \textbf{Kept} & \textbf{Train} & \textbf{Val} & \textbf{Test} \\
+\midrule
+\texttt{sh17} & \texttt{sh17} & 8,099 & 7,991 & 7,991 & 6,393 & 799 & 799 \\
+\texttt{ppe\_by\_laboratory} & \texttt{lab} & 2,223 & 2,177 & 2,177 & 1,742 & 218 & 217 \\
+\texttt{ppe\_detection\_ua} & \texttt{ua} & 982 & 686 & 686 & 549 & 69 & 68 \\
+\texttt{masters\_lab\_ppe} & \texttt{mlab} & 1,576 & 1,576 & 1,576 & 1,261 & 158 & 157 \\
+\texttt{ppe\_welding} & \texttt{weld} & 6,316 & 662 & 662 & 530 & 66 & 66 \\
+\texttt{kaggle\_ppe\_v1} & \texttt{kag} & 17,264 & 12,901 & 1,500 & 1,200 & 150 & 150 \\
+\midrule
+\textbf{Total} & --- & \textbf{36,460} & \textbf{25,993} & \textbf{14,592} & \textbf{11,675} & \textbf{1,460} & \textbf{1,457} \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\begin{table}[htbp]
+\centering
+\caption{Canonical 10-Class Instance Distribution Before vs. After 2-Teacher Pseudo-Labeling}
+\label{tab:class_dist_v2}
+\small
+\begin{tabular}{clrrr}
+\toprule
+\textbf{Class ID} & \textbf{Canonical Class} & \textbf{Before} & \textbf{Pseudo-Added (Train)} & \textbf{After} \\
+\midrule
+0 & \texttt{person} & 16,721 & +889 & 17,610 \\
+1 & \texttt{face} & 20,919 & +5,139 & 26,058 \\
+2 & \texttt{hands} & 17,016 & +724 & 17,740 \\
+3 & \texttt{foot} & 757 & +0 & 757 \\
+4 & \texttt{safety\_glasses} & 4,095 & +3 & 4,098 \\
+5 & \texttt{apron\_coat} & 2,557 & +50 & 2,607 \\
+6 & \texttt{gloves} & 10,372 & +0 & 10,372 \\
+7 & \texttt{safety\_shoes} & 7,607 & +284 & 7,891 \\
+8 & \texttt{welding\_helmet} & 581 & +0 & 581 \\
+9 & \texttt{earmuffs} & 318 & +0 & 318 \\
+\midrule
+--- & \textbf{Total} & \textbf{80,943} & \textbf{+7,089} & \textbf{88,032} \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+% ----------------------------------------------------------------------------
+% CHAPTER 5
+% ----------------------------------------------------------------------------
+\chapter{System Architecture and Methodology}
+
+\section{Deterministic Hot Path and Asynchronous Architecture}
+To guarantee deterministic sub-50\,ms inference latency without database or network stalls, the deployment stack strictly separates the \textbf{real-time vision hot path} (\texttt{03\_deployment/edge\_worker/}) from \textbf{asynchronous persistence, alerting, and UI services} (\texttt{03\_deployment/backend/} and \texttt{03\_deployment/frontend/}), as illustrated in Figure~\ref{fig:hotpath_arch}.
+
+\begin{figure}[htbp]
+\centering
+\begin{tikzpicture}[
+  node distance=0.45cm and 0.65cm,
+  box/.style={rectangle, draw=black!75, rounded corners=2pt, minimum height=0.85cm, align=center, font=\footnotesize, fill=gray!6},
+  hot/.style={box, fill=blue!7, draw=blue!55!black},
+  priv/.style={box, fill=green!7, draw=green!50!black},
+  async/.style={box, fill=orange!7, draw=orange!60!black},
+  arr/.style={-{Stealth[length=2.2mm]}, thick}
+]
+  \node[hot] (cam) {RTSP / Webcam\\(Drop-Oldest Ring\\Buffer, maxsize=1)};
+  \node[hot, right=of cam] (yolo) {YOLO26s + ByteTrack\\(4 FPS Paced,\\Anonymous Track\_ID)};
+  \node[hot, right=of yolo] (comp) {Visibility-Gated\\Compliance Engine\\(ROI + IoA + Hysteresis)};
+  \node[priv, right=of comp] (blur) {Pre-Write Face Blur\\(51x51 Gaussian +\\Top-25\% Fallback)};
+
+  \node[async, below=0.95cm of blur] (mjpeg) {MJPEG Preview\\(:8001/stream/\{id\})};
+  \node[async, left=of mjpeg] (api) {FastAPI Safety API\\(:8000, X-API-Key,\\Disk Retry Queue)};
+  \node[async, left=of api] (db) {SQLite WAL DB\\(48h TTL Evidence\\Cleanup)};
+  \node[async, left=of db] (ui) {React Command Center\\(:8501, WS Alerts,\\Zero ML Imports)};
+
+  \draw[arr] (cam) -- (yolo);
+  \draw[arr] (yolo) -- (comp);
+  \draw[arr] (comp) -- (blur);
+  \draw[arr] (blur) -- (mjpeg);
+  \draw[arr] (blur.south) |- (api.north);
+  \draw[arr] (api) -- (db);
+  \draw[arr] (api.south) -- ++(0,-0.35) -| (ui.south);
+\end{tikzpicture}
+\caption{End-to-End Deterministic Edge Vision Hot Path and Asynchronous Safety API / React Command Center}
+\label{fig:hotpath_arch}
+\end{figure}
+
+\section{Dual Deployment Topology (Local PC vs. Cloud + Lab Capture Agent)}
+Figure~\ref{fig:dual_deploy} depicts the dual deployment architecture supporting both standalone laboratory workstations (\textbf{Method~1}) and zero-GPU lab capture PCs streaming over TLS to a cloud GPU server (\textbf{Method~2}).
+
+\begin{figure}[htbp]
+\centering
+\begin{tikzpicture}[
+  node distance=0.45cm and 0.7cm,
+  blk/.style={rectangle, draw=black!75, rounded corners=2pt, minimum height=0.8cm, align=center, font=\footnotesize, fill=gray!6},
+  arr/.style={-{Stealth[length=2.2mm]}, thick}
+]
+  % Method 1
+  \node[blk, fill=blue!6] (m1cam) {Local Webcam / MP4 /\\MediaMTX RTSP};
+  \node[blk, right=of m1cam, fill=blue!6] (m1ew) {Edge Worker (:8001)\\RTX 3050 6GB};
+  \node[blk, right=of m1ew, fill=blue!6] (m1api) {FastAPI (:8000) +\\React UI (:8501)};
+  \draw[arr] (m1cam) -- (m1ew);
+  \draw[arr] (m1ew) -- (m1api);
+  \node[above=0.15cm of m1ew, font=\bfseries\footnotesize] {Method 1: Local PC Server (\texttt{run\_local\_server.py})};
+
+  % Method 2
+  \node[blk, below=1.4cm of m1cam, fill=teal!7] (m2agent) {Zero-GPU Lab Agent\\(\texttt{capture\_agent/agent.py},\\OpenCV + WebSockets)};
+  \node[blk, right=of m2agent, fill=teal!7] (m2caddy) {Caddy TLS Proxy\\(\texttt{wss://.../ws/ingest/\{id\}}\\+ X-API-Key)};
+  \node[blk, right=of m2caddy, fill=teal!7] (m2cloud) {Cloud GPU Stack\\(Edge Worker + FastAPI\\+ React UI)};
+  \draw[arr] (m2agent) -- (m2caddy);
+  \draw[arr] (m2caddy) -- (m2cloud);
+  \node[above=0.15cm of m2caddy, font=\bfseries\footnotesize] {Method 2: Online Cloud Server + Zero-GPU Lab Capture Agent};
+\end{tikzpicture}
+\caption{Dual Deployment Topology: Method~1 (Local RTX~3050 Server) vs. Method~2 (Cloud GPU + Zero-GPU Lab Agent)}
+\label{fig:dual_deploy}
+\end{figure}
+
+\section{Mathematical Formulation of Visibility-Gated Compliance}
+Let $B_p = (x_{p1}, y_{p1}, x_{p2}, y_{p2})$ denote a tracked person bounding box (\texttt{Track\_ID} $k$) with height $h_p = y_{p2} - y_{p1}$ inside normalized hazard polygon $\mathcal{P}_{\text{ROI}}$ (checked via foot-centroid point-in-polygon test). For each required PPE class $r$, we define an anatomical sub-zone $Z_r(B_p) = (x_{p1}, y_{p1} + \alpha_r h_p, x_{p2}, y_{p1} + \beta\_r h\_p)$, where $(\alpha\_r, \beta\_r)$ is $(0.00, 0.30)$ for head/eye/ear gear, $(0.75, 1.00)$ for \texttt{safety\_shoes}, $(0.00, 1.00)$ for \texttt{gloves}, and an expanded $(0.15, 0.85)$ for \texttt{apron\_coat}.
+
+Standard Intersection-over-Area ($\text{IoA}$) and minimum-overlap matching (for long lab coats extending below the waist) are computed as:
+\begin{equation}
+\text{IoA}(B_d, Z_r) = \frac{\text{Area}(B_d \cap Z_r)}{\text{Area}(B_d)}, \qquad
+\text{Overlap}_{\min}(B_d, Z_{\text{coat}}) = \frac{\text{Area}(B_d \cap Z_{\text{coat}})}{\min\bigl(\text{Area}(B_d), \text{Area}(Z_{\text{coat}})\bigr)}
+\end{equation}
+An item $r$ is \texttt{COMPLIANT} if any matching detection $d$ satisfies $\text{IoA}(B_d, Z_r) \ge 0.30$ (or for \texttt{apron\_coat}, $\text{conf}_d \ge 0.25$ and $\text{Overlap}_{\min} \ge 0.25$). Otherwise, the engine checks the \textbf{Visibility Gate} using frame-edge clipping guards ($y_{p1} \le m_{\text{edge}}$ for head/face, $y_{p2} \ge H - m_{\text{edge}}$ for feet, $m_{\text{edge}} = 15$\,px) and anatomical anchor presence (\texttt{face}, \texttt{hands}, \texttt{foot}, or $h_p \ge 80$\,px torso):
+\begin{equation}
+S_r(k, t) =
+\begin{cases}
+\texttt{COMPLIANT}, & \text{if PPE } r \text{ matched in } Z_r(B_p) \\
+\texttt{NOT\_VISIBLE}, & \text{if region is edge-clipped or anchor absent} \\
+\texttt{VIOLATION}, & \text{if anchor is visible and PPE } r \text{ is absent}
+\end{cases}
+\end{equation}
+
+For every item with $S_r(k,t) \neq \texttt{NOT\_VISIBLE}$, binary violation samples $(t_i, v_i)$ with $v_i = \mathbb{I\texttt{[S\_r = }VIOLATION}]$ are appended to a time-indexed sliding window $\mathcal{W}_{k,r}(t) = \{(t_i, v_i) : t - t_i \le W\}$, where $W = 2.0$\,s. A confirmed violation is emitted using \textbf{strict logical OR} across required PPE items only when:
+\begin{equation}
+|\mathcal{W}_{k,r}(t)| \ge 4 \;\wedge\; \text{span}(\mathcal{W}_{k,r}) \ge 0.5W \;\wedge\; \frac{1}{|\mathcal{W}_{k,r}|}\sum_{(t_i,v_i)\in \mathcal{W}_{k,r}} v_i \ge 0.75 \;\wedge\; (t - t_{\text{last}}) \ge 60\,\text{s}
+\end{equation}
+
+% ----------------------------------------------------------------------------
+% CHAPTER 6
+% ----------------------------------------------------------------------------
+\chapter{Implementation and Technology Stack}
+
+\section{Hardware and Software Stack}
+Table~\ref{tab:tech_stack} details the production software stack executed on Windows~11 with an NVIDIA GeForce RTX~3050 Laptop GPU (6\,GB VRAM).
+
+\begin{table}[htbp]
+\centering
+\caption{Production Hardware and Software Technology Stack}
+\label{tab:tech_stack}
+\small
+\begin{tabularx}{\textwidth}{l l X}
+\toprule
+\textbf{Layer} & \textbf{Technology} & \textbf{Role in System} \\
+\midrule
+Compute & Windows 11 + RTX 3050 6\,GB & CUDA 12.4 + PyTorch 2.6.0 (\texttt{venv\_cuda}) \\
+Vision Engine & Ultralytics YOLO26s + ByteTrack & 10-class PPE detection, anonymous \texttt{Track\_ID}s, 4\,FPS paced \\
+Stream Ingestion & OpenCV + MediaMTX + WebSocket & Local RTSP/MP4/Webcam (\texttt{maxsize=1}) or remote \texttt{capture\_agent} \\
+Backend API & FastAPI + Pydantic v2 + SQLite WAL & \texttt{journal\_mode=WAL}, \texttt{X-API-Key}, Telegram + Audit worker \\
+Frontend UI & React 18 + TypeScript + Tailwind + Recharts & Thin client (\texttt{:8501}), WebSocket alerts, Web Audio chime, zero ML imports \\
+Deployment & PowerShell / Docker Compose + Caddy & Local launcher (\texttt{start\_local.ps1}) and cloud TLS (\texttt{Caddyfile}) \\
+\bottomrule
+\end{tabularx}
+\end{table}
+
+\section{React Command Center and Dual Camera Bays}
+The React + TypeScript console (\texttt{03\_deployment/frontend/}) replaces earlier prototype UIs with a zero-ML-import operations interface featuring three tabs:
+\begin{itemize}
+  \item \textbf{Operations Overview:} Displays live telemetry (\texttt{FPS}, \texttt{INFER}, \texttt{VRAM}, \texttt{DB SQLite WAL}, and active model pill \texttt{MODEL universal\_best.pt \textperiodcentered{} 10 cls}), KPI cards, and a 2-column \textbf{Live Lab Camera Bays} grid: \textbf{Bay~1 (\texttt{lathe\_bay\_01})} streaming the 40-second industrial/welding demo (\texttt{demo\_lab\_feed.mp4}: 45\% welding, 35\% SH17 manufacturing, 20\% workshop aprons, 0\% clinical scenes) and \textbf{Bay~2 (\texttt{live\_camera\_01})} providing an on-demand \textbf{Start/Stop Live Camera} toggle (\texttt{POST /api/camera/live\_camera\_01/toggle}) that keeps the PC webcam released until activated.
+  \item \textbf{Incident Triage Feed:} Supports multi-filter search, keyboard shortcuts (\texttt{J}/\texttt{K}/\texttt{Enter}/\texttt{A}/\texttt{F}/\texttt{R}), blurred evidence lightbox, row/header checkboxes for \textbf{Bulk Triage} (\texttt{POST /api/events/bulk-triage}), \textbf{Delete Selected}, and \textbf{Clear All} (\texttt{POST /api/events/delete}).
+  \item \textbf{Compliance Analytics \& Audit:} Recharts visualizations, deterministic shift audit summaries (\texttt{POST /api/audit/shift-summary}), and formula-safe CSV export (\texttt{GET /api/export/csv}).
+\end{itemize}
+
+% ----------------------------------------------------------------------------
+% CHAPTER 7
+% ----------------------------------------------------------------------------
+\chapter{Privacy-by-Design, Security and Data Storage Audit}
+
+In accordance with Cavoukian's Privacy by Design principles \cite{cavoukian2009pbd} and campus surveillance governance, a source-level security and privacy audit (\texttt{03\_deployment/SECURITY\_PRIVACY\_AUDIT.md}) was conducted across \texttt{backend/}, \texttt{edge\_worker/}, \texttt{frontend/}, and container configurations. All 8 identified findings were remediated and verified by automated unit tests:
+\begin{itemize}
+  \item \textbf{Zero Biometrics \& Pre-Write Blur:} \texttt{anonymize\_frame()} in \texttt{privacy\_blur.py} applies a \texttt{51x51} Gaussian blur to every \texttt{face} box (with an upper-25\% \texttt{person}-box fallback) \textit{prior} to writing evidence JPEGs or encoding MJPEG streams.
+  \item \textbf{48-Hour TTL Retention:} Background lifespan cleanup (\texttt{EVIDENCE\_RETENTION\_HOURS=48}) and CLI \texttt{cleanup\_retention.py} purge expired JPEGs while preserving anonymized SQLite compliance statistics.
+\end{itemize}
+
+\begin{table}[htbp]
+\centering
+\caption{Security, Privacy, and Storage Audit Findings and Remediations (\texttt{SECURITY\_PRIVACY\_AUDIT.md})}
+\label{tab:sec_audit}
+\scriptsize
+\begin{tabularx}{\textwidth}{l l l X l}
+\toprule
+\textbf{ID} & \textbf{Severity} & \textbf{Domain} & \textbf{Remediation Applied} & \textbf{Status} \\
+\midrule
+\texttt{SEC-01} & High & Auth & Enforced constant-time \texttt{X-API-Key} (\texttt{hmac.compare\_digest}) on all mutating API \& WS ingest routes. & Fixed \\
+\texttt{SEC-02} & High & Egress & Enforced \texttt{.jpg}/\texttt{.jpeg} allowlist, symlink/null-byte rejection, and \texttt{resolve().parent} jail on \texttt{/api/evidence}. & Fixed \\
+\texttt{SEC-03} & Medium & Export & Added \texttt{sanitize\_csv\_cell()} neutralizing leading \texttt{=}, \texttt{+}, \texttt{-}, \texttt{@}, tab, CR in CSV exports. & Fixed \\
+\texttt{SEC-04} & Medium & Secrets & Added \texttt{redact\_rtsp\_url()} masking embedded credentials as \texttt{***:***@} in logs and \texttt{/api/cameras}. & Fixed \\
+\texttt{SEC-05} & Medium & API & Added explicit \texttt{CORSMiddleware} allowlist (\texttt{ALLOWED\_ORIGINS}) and sanitized HTTP 500 handler. & Fixed \\
+\texttt{STG-01} & Medium & Storage & Bounded \texttt{DiskRetryQueue} (\texttt{1,000} entries / \texttt{2 MiB} drop-oldest) and excluded \texttt{*.jsonl} in \texttt{.gitignore}. & Fixed \\
+\texttt{SEC-06} & Medium & Docker & Switched Dockerfiles to non-root \texttt{appuser}, \texttt{:ro} weights, and \texttt{127.0.0.1} port bindings. & Fixed \\
+\texttt{PRV-01} & Low & Privacy & Added 6-hour background TTL cleanup task in \texttt{safety-api} lifespan (\texttt{48h} default). & Fixed \\
+\bottomrule
+\end{tabularx}
+\end{table}
+
+% ----------------------------------------------------------------------------
+% CHAPTER 8
+% ----------------------------------------------------------------------------
+\chapter{Experimental Results, Benchmarks and Discussion}
+
+\section{Model Progression and Held-Out Test Evaluation}
+Table~\ref{tab:model_prog} compares the Mid-Semester baseline, End-Semester v1 (12-class), and End-Semester v2 (10-class) models on their respective held-out test splits. Table~\ref{tab:per_class_v2} details the full 10-class held-out test performance of \texttt{universal\_v2\_best.pt} (\texttt{02\_model\_training/reports/eval\_test\_v2\_summary.md}), achieving \textbf{0.7004 mAP@0.5} and \textbf{0.5001 mAP@0.5:0.95} (\texttt{+0.0166} box localization gain over v1).
+
+\begin{table}[htbp]
+\centering
+\caption{Model Progression: Mid-Semester Baseline vs. End-Semester v1 and v2}
+\label{tab:model_prog}
+\small
+\begin{tabular}{l l r r r r}
+\toprule
+\textbf{Stage / Model} & \textbf{Dataset Scope} & \textbf{mAP@0.5} & \textbf{mAP@0.5:0.95} & \textbf{Macro F1} & \textbf{Notes} \\
+\midrule
+Mid-Sem Accident CNN & Kaggle CCTV (891 imgs) & --- & --- & 0.7300 (Acc) & Retired (single-frame) \\
+Mid-Sem PPE Baseline & Ultralytics (1,416 imgs, 11 cls) & --- & --- & --- & 48.7\,FPS; outdoor-only \\
+End-Sem v1 (YOLO26s) & 4 Sources (11,615 imgs, 12 cls) & 0.7117 & 0.4835 & 0.7346 & \texttt{universal\_v1\_best.pt} \\
+\textbf{End-Sem v2 (YOLO26s)} & \textbf{6 Sources (14,592 imgs, 10 cls)} & \textbf{0.7004} & \textbf{0.5001} & \textbf{0.7155} & \textbf{Active deployment (\texttt{universal\_best.pt})} \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\begin{table}[htbp]
+\centering
+\caption{Held-Out Test Set Per-Class Metrics for Model~1~v2 (\texttt{universal\_v2\_best.pt})}
+\label{tab:per_class_v2}
+\small
+\begin{tabular}{clrrrrr}
+\toprule
+\textbf{ID} & \textbf{Canonical Class} & \textbf{Precision} & \textbf{Recall} & \textbf{F1} & \textbf{AP@0.5} & \textbf{AP@0.5:0.95} \\
+\midrule
+\multicolumn{7}{l}{\textit{Visibility Anchors}} \\
+0 & \texttt{person} & 0.8108 & 0.8399 & 0.8251 & 0.8114 & 0.6455 \\
+1 & \texttt{face} & 0.6907 & 0.8516 & 0.7628 & 0.6866 & 0.5017 \\
+2 & \texttt{hands} & 0.8229 & 0.8031 & 0.8129 & 0.8161 & 0.5327 \\
+3 & \texttt{foot} & 0.5764 & 0.1739 & 0.2672 & 0.2604 & 0.1041 \\
+\midrule
+\multicolumn{7}{l}{\textit{Manufacturing Lab PPE Classes}} \\
+4 & \texttt{safety\_glasses} & 0.8046 & 0.6577 & 0.7237 & 0.7295 & 0.4765 \\
+5 & \texttt{apron\_coat} & 0.8556 & 0.8792 & 0.8672 & 0.9150 & 0.7825 \\
+6 & \texttt{gloves} & 0.8609 & 0.7964 & 0.8274 & 0.8550 & 0.6285 \\
+7 & \texttt{safety\_shoes} & 0.7171 & 0.6392 & 0.6759 & 0.6816 & 0.4930 \\
+8 & \texttt{welding\_helmet} & 0.8837 & 0.7999 & 0.8397 & 0.9049 & 0.6670 \\
+9 & \texttt{earmuffs} & 0.4958 & 0.3846 & 0.4332 & 0.3438 & 0.1695 \\
+\midrule
+--- & \textbf{Overall Mean / Macro} & \textbf{0.7518} & \textbf{0.6826} & \textbf{0.7155} & \textbf{0.7004} & \textbf{0.5001} \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\section{Training Curves, Confusion Matrix, and Failure Analysis}
+Figures~\ref{fig:v2_train_cm} and~\ref{fig:v2_curves} present the training convergence, normalized confusion matrix, Precision-Recall curve, and F1-Confidence curve generated on the held-out test split. Strong localization and F1 are observed on \texttt{apron\_coat} (\texttt{0.8672}), \texttt{welding\_helmet} (\texttt{0.8397}), \texttt{gloves} (\texttt{0.8274}), and \texttt{person} (\texttt{0.8251}). Conversely, \texttt{foot} (\texttt{0.2672} F1) and \texttt{earmuffs} (\texttt{0.4332} F1) exhibit lower recall due to small pixel area and low test support (\texttt{757} and \texttt{318} total corpus instances). In deployment, this is mitigated by visibility gating: missing \texttt{foot} detections pause \texttt{safety\_shoes} alerts (\texttt{NOT\_VISIBLE}) rather than emitting false positives.
+
+\begin{figure}[htbp]
+  \centering
+  \begin{subfigure}[b]{0.48\textwidth}
+    \includegraphics[width=\textwidth]{results.png}
+    \caption{40-epoch training \& validation curves}
+  \end{subfigure}
+  \hfill
+  \begin{subfigure}[b]{0.48\textwidth}
+    \includegraphics[width=\textwidth]{confusion\_matrix\_normalized.png}
+    \caption{Normalized test confusion matrix}
+  \end{subfigure}
+  \caption{Model~1~v2 (\texttt{universal\_v2\_best.pt}) Training Convergence and Normalized Test Confusion Matrix}
+  \label{fig:v2_train_cm}
+\end{figure}
+
+\begin{figure}[htbp]
+  \centering
+  \begin{subfigure}[b]{0.48\textwidth}
+    \includegraphics[width=\textwidth]{BoxPR\_curve.png}
+    \caption{Precision-Recall curve}
+  \end{subfigure}
+  \hfill
+  \begin{subfigure}[b]{0.48\textwidth}
+    \includegraphics[width=\textwidth]{BoxF1\_curve.png}
+    \caption{F1-Confidence curve}
+  \end{subfigure}
+  \caption{Model~1~v2 Held-Out Test Precision-Recall and F1-Confidence Curves}
+  \label{fig:v2_curves}
+\end{figure}
+
+\section{RTX 3050 Edge Benchmarks, Ablation, and Verification}
+Table~\ref{tab:hw_bench_v2} summarizes the RTX~3050 hardware benchmark (\texttt{hardware\_benchmark\_v2.md}, 100 warmup + 200 timed $640\times640$ test frames). PyTorch FP32 achieves \textbf{63.50\,FPS} (\texttt{15.75 ms} mean) and PyTorch FP16 achieves \textbf{56.76\,FPS} at only \textbf{71.3\,MB} peak tensor VRAM. (ONNX Runtime CUDA and TensorRT FP16 were skipped cleanly because \texttt{onnxruntime-gpu} and \texttt{tensorrt} are not installed in the local Python environment.)
+
+\begin{table}[htbp]
+\centering
+\caption{RTX~3050 6\,GB Edge Hardware Benchmark for Model~1~v2 (\texttt{hardware\_benchmark\_v2.md})}
+\label{tab:hw_bench_v2}
+\small
+\begin{tabular}{llrrrrl}
+\toprule
+\textbf{Runtime} & \textbf{Artifact} & \textbf{Mean (ms)} & \textbf{P95 (ms)} & \textbf{FPS} & \textbf{VRAM (MB)} & \textbf{Status} \\
+\midrule
+PyTorch FP32 & \texttt{universal\_v2\_best.pt} & 15.75 & 20.72 & 63.50 & 110.4 & ok \\
+PyTorch FP16 & \texttt{universal\_v2\_best.pt} & 17.62 & 22.53 & 56.76 & 71.3 & ok \\
+ONNX Runtime CUDA & \texttt{universal\_best.onnx} & --- & --- & --- & --- & skipped (CPU EP only) \\
+TensorRT FP16 & \texttt{universal\_best.engine} & --- & --- & --- & --- & skipped (no \texttt{tensorrt}) \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+Prior to the v2 checkpoint upgrade, a 600-frame (5\,FPS, 120\,s) deterministic ablation study (\texttt{ablation\_summary.md}) and end-to-end live stack smoke test (\texttt{e2e\_integration\_summary.md}) were executed on the v1 \texttt{universal\_best.pt} checkpoint. As shown in Table~\ref{tab:ablation_v1}, the final compliance engine reduced emitted alerts from \textbf{2,616} (raw YOLO) and \textbf{338} (15-frame counter) down to \textbf{46} (\textbf{98.24\% alert reduction}) at \texttt{48.04 ms} mean latency. In the live E2E stack test, all 9 checks passed at \texttt{5.00 FPS} capped throughput, \texttt{50.92 ms} latency, and \texttt{528.9 MB} NVML system VRAM. Following the v2 deployment updates, all \textbf{25/25 unit tests} (\texttt{9/9} API, \texttt{13/13} edge pipeline, \texttt{3/3} cloud ingest) and the production TypeScript/Vite frontend build (\texttt{npm run build}) passed with zero errors.
+
+\begin{table}[htbp]
+\centering
+\caption{Temporal Hysteresis \& Anatomical IoA Ablation (Measured on v1 Checkpoint, 600 Frames)}
+\label{tab:ablation_v1}
+\small
+\begin{tabular}{lrrrr}
+\toprule
+\textbf{Configuration} & \textbf{Total Alerts} & \textbf{Flicker Alerts} & \textbf{Reduction} & \textbf{Mean Latency} \\
+\midrule
+Config 1: Raw YOLO26 (no tracking/buffer) & 2,616 & 2,610 & 0.00\% & 41.20\,ms \\
+Config 2: ByteTrack + 15-frame counter & 338 & 334 & 87.08\% & 47.39\,ms \\
+\textbf{Config 3: IoA + 2.0\,s 75\% Hysteresis + 60\,s Cooldown} & \textbf{46} & \textbf{36} & \textbf{98.24\%} & \textbf{48.04\,ms} \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+% ----------------------------------------------------------------------------
+% CHAPTER 9
+% ----------------------------------------------------------------------------
+\chapter{Advantages, Limitations and Future Scope}
+
+\section{Key Advantages}
+\begin{itemize}
+  \item \textbf{Deterministic Alert Hygiene:} Eliminates single-frame flicker and waist-up false shoe violations without sacrificing real-time edge latency.
+  \item \textbf{Campus-Ready Privacy:} Anonymizes all persisted evidence and live MJPEG frames prior to disk/network egress with zero biometric tracking.
+  \item \textbf{Deployment Flexibility:} Runs identically on a single RTX~3050 lab workstation or via a zero-GPU capture agent streaming to a cloud GPU server.
+\end{itemize}
+
+\section{Current Limitations}
+\begin{itemize}
+  \item \textbf{Small-Object \& Rare-Class Recall:} Transparent \texttt{safety\_glasses} under overhead glare and low-support \texttt{foot}/\texttt{earmuffs} classes remain more challenging than large torso garments (\texttt{apron\_coat}).
+  \item \textbf{Unstaged Campus Domain Shift:} Out-of-distribution (\texttt{Apd 300}) and college-specific fine-tuning (\texttt{Model~2}) await local COEP workshop video collection.
+  \item \textbf{TensorRT Acceleration:} Local Windows deployment uses PyTorch CUDA; installing \texttt{tensorrt} and \texttt{onnxruntime-gpu} would unlock further latency reduction.
+\end{itemize}
+
+\section{Future Scope}
+\begin{enumerate}
+  \item \textbf{College Lab Fine-Tuning (\texttt{Model 2}):} Collect anonymized frames from COEP CNC/welding bays (with pre-write face blur) to boost \texttt{safety\_glasses} and \texttt{safety\_shoes} recall under local lighting.
+  \item \textbf{Async VLM False-Positive Gate:} Route only post-hysteresis \texttt{NEW} blurred snapshots to an asynchronous Vision-Language Model (e.g., Qwen2.5-VL) for secondary verification without blocking the 4\,FPS hot path.
+  \item \textbf{Physical Lab Actuation:} Connect FastAPI webhook events to an ESP32/MQTT tower light or buzzer inside high-hazard welding bays.
+\end{enumerate}
+
+% ----------------------------------------------------------------------------
+% CHAPTER 10
+% ----------------------------------------------------------------------------
+\chapter{Conclusion}
+
+This project designed, implemented, and verified a complete, privacy-preserving \textbf{Real-Time Manufacturing Lab PPE Compliance System} tailored for university and industrial workshops. By unifying 6 public PPE datasets into a 10-class visibility-gated taxonomy via 2-teacher bidirectional pseudo-labeling, the trained YOLO26s model achieved \textbf{0.7004 mAP@0.5} (\texttt{0.9150} on \texttt{apron\_coat}, \texttt{0.8550} on \texttt{gloves}, \texttt{0.9049} on \texttt{welding\_helmet}) at \textbf{63.50\,FPS (FP32)} and \textbf{56.76\,FPS (FP16, 71.3\,MB VRAM)} on an NVIDIA RTX~3050 6\,GB GPU. Coupled with ByteTrack, frame-edge visibility gating, 2.0\,s sliding-window hysteresis, mandatory pre-write Gaussian face blur, SQLite WAL persistence, and a thin React + TypeScript Command Center supporting both local and cloud-bridged cameras, the system satisfies both real-time operational reliability and strict campus privacy standards.
+
+% ============================================================================
+% REFERENCES (IEEE)
+% ============================================================================
+\bibliographystyle{IEEEtran}
+\bibliography{references}
+\addcontentsline{toc}{chapter}{References}
+
+\end{document}

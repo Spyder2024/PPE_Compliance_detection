@@ -72,3 +72,16 @@ runs/
 *.swo
 .DS_Store
 Thumbs.db
+
+# LaTeX Build Artifacts
+04_report/*.aux
+04_report/*.bbl
+04_report/*.blg
+04_report/*.log
+04_report/*.out
+04_report/*.toc
+04_report/*.lof
+04_report/*.lot
+04_report/*.fls
+04_report/*.fdb_latexmk
+04_report/*.synctex.gz
