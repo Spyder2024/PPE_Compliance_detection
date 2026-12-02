@@ -164,7 +164,24 @@ _ingest_buffers: dict[str, CloudIngestBuffer] = {}
 _ingest_lock = threading.Lock()
 _cloud_frame_hook: Callable[[str, np.ndarray, float], None] | None = None
 _camera_enabled: dict[str, bool] = {}
+_camera_runtime: dict[str, dict[str, Any]] = {}
 _camera_state_lock = threading.Lock()
+
+
+def _make_placeholder_jpeg(message: str) -> bytes:
+    canvas = np.full((360, 640, 3), 24, dtype=np.uint8)
+    cv2.putText(
+        canvas,
+        message,
+        (40, 185),
+        cv2.FONT_HERSHEY_SIMPLEX,
+        0.72,
+        (210, 215, 225),
+        2,
+        cv2.LINE_AA,
+    )
+    ok, buf = cv2.imencode(".jpg", canvas, [int(cv2.IMWRITE_JPEG_QUALITY), 75])
+    return buf.tobytes() if ok else b""
 
 _worker_stats: dict[str, Any] = {
     "deployment_mode": "local",
@@ -220,9 +237,17 @@ def camera_status(camera_id: str) -> dict[str, Any]:
         if camera_id not in _camera_enabled:
             raise HTTPException(status_code=404, detail=f"Camera '{camera_id}' not configured")
         enabled = _camera_enabled[camera_id]
+        rt = dict(_camera_runtime.get(camera_id, {"connected": False, "error": None}))
     with _jpegs_lock:
         streaming = camera_id in _latest_jpegs
-    return {"camera_id": camera_id, "enabled": enabled, "streaming": streaming}
+    return {
+        "camera_id": camera_id,
+        "enabled": enabled,
+        "active": enabled,
+        "connected": bool(rt.get("connected", False)) or streaming,
+        "streaming": streaming,
+        "error": rt.get("error"),
+    }
 
 
 @preview_app.post("/api/camera/{camera_id}/toggle")
@@ -237,21 +262,38 @@ def toggle_camera(camera_id: str, action: str | None = None) -> dict[str, Any]:
         else:
             _camera_enabled[camera_id] = not _camera_enabled[camera_id]
         enabled = _camera_enabled[camera_id]
+        if enabled:
+            _camera_runtime[camera_id] = {"connected": False, "error": None}
+        else:
+            _camera_runtime[camera_id] = {"connected": False, "error": None}
+        rt = dict(_camera_runtime[camera_id])
     if not enabled:
         with _jpegs_lock:
             _latest_jpegs.pop(camera_id, None)
-    logger.info("Camera '%s' toggled -> enabled=%s", camera_id, enabled)
-    return {"camera_id": camera_id, "enabled": enabled}
+    logger.info("Camera '%s' toggled -> active=%s", camera_id, enabled)
+    return {
+        "camera_id": camera_id,
+        "enabled": enabled,
+        "active": enabled,
+        "connected": bool(rt.get("connected", False)),
+        "error": rt.get("error"),
+    }
 
 
 def _mjpeg_generator(camera_id: str) -> Iterator[bytes]:
+    placeholder = _make_placeholder_jpeg(f"Connecting to {camera_id}...")
     while True:
+        with _camera_state_lock:
+            enabled = _camera_enabled.get(camera_id, True)
+        if not enabled:
+            break
         with _jpegs_lock:
             jpeg = _latest_jpegs.get(camera_id)
-        if jpeg is not None:
+        frame_bytes = jpeg if jpeg is not None else placeholder
+        if frame_bytes:
             yield (
                 b"--frame\r\n"
-                b"Content-Type: image/jpeg\r\n\r\n" + jpeg + b"\r\n"
+                b"Content-Type: image/jpeg\r\n\r\n" + frame_bytes + b"\r\n"
             )
         time.sleep(0.25)
 
@@ -259,8 +301,11 @@ def _mjpeg_generator(camera_id: str) -> Iterator[bytes]:
 @preview_app.get("/stream/{camera_id}")
 def mjpeg_stream(camera_id: str) -> StreamingResponse:
     with _jpegs_lock:
-        if camera_id not in _latest_jpegs:
-            raise HTTPException(status_code=404, detail=f"Stream '{camera_id}' not active")
+        has_frame = camera_id in _latest_jpegs
+    with _camera_state_lock:
+        is_enabled = _camera_enabled.get(camera_id, False)
+    if not has_frame and not is_enabled:
+        raise HTTPException(status_code=404, detail=f"Stream '{camera_id}' not active")
     return StreamingResponse(
         _mjpeg_generator(camera_id),
         media_type="multipart/x-mixed-replace; boundary=frame",
@@ -511,6 +556,11 @@ async def run_camera_loop(
                     logger.info("Started camera '%s' (%s)", camera_id, redact_stream_url(source))
 
                 item = await asyncio.to_thread(reader.read, 1.0)
+                with _camera_state_lock:
+                    _camera_runtime[camera_id] = {
+                        "connected": reader.connected,
+                        "error": reader.last_error,
+                    }
                 if item is None:
                     await asyncio.sleep(0.1)
                     continue

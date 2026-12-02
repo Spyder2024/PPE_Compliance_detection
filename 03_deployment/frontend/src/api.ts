@@ -67,18 +67,26 @@ export const api = {
       }),
     }),
   getCameraStatus: (cameraId: string) =>
-    fetchJson<{ camera_id: string; enabled: boolean; streaming: boolean }>(
-      `/api/camera/${encodeURIComponent(cameraId)}/status`
-    ),
+    fetchJson<{
+      camera_id: string;
+      enabled: boolean;
+      active: boolean;
+      connected: boolean;
+      streaming: boolean;
+      error: string | null;
+    }>(`/api/camera/${encodeURIComponent(cameraId)}/status`),
   toggleCamera: (cameraId: string, action?: "start" | "stop") => {
     const qs = action ? `?action=${encodeURIComponent(action)}` : "";
-    return fetchJson<{ camera_id: string; enabled: boolean }>(
-      `/api/camera/${encodeURIComponent(cameraId)}/toggle${qs}`,
-      {
-        method: "POST",
-        headers: mutatingHeaders(),
-      }
-    );
+    return fetchJson<{
+      camera_id: string;
+      enabled: boolean;
+      active: boolean;
+      connected: boolean;
+      error: string | null;
+    }>(`/api/camera/${encodeURIComponent(cameraId)}/toggle${qs}`, {
+      method: "POST",
+      headers: mutatingHeaders(),
+    });
   },
   generateShiftAudit: (period = "Last 8 Hours") =>
     fetchJson<ShiftAuditReport>(`/api/audit/shift-summary?period=${encodeURIComponent(period)}`, {

@@ -24,8 +24,10 @@ function CameraStreamCard({
   const isOnDemand = Boolean(camera.on_demand);
   const [camEnabled, setCamEnabled] = useState(!isOnDemand);
   const [toggling, setToggling] = useState(false);
+  const [camError, setCamError] = useState<string | null>(null);
   const [offline, setOffline] = useState(isOnDemand);
-  const [retryKey, setRetryKey] = useState(0);
+  const [streamNonce, setStreamNonce] = useState(0);
+  const [errorRetries, setErrorRetries] = useState(0);
   const imgRef = useRef<HTMLImageElement | null>(null);
   const modeLabel = camera.rtsp_url?.startsWith("ws")
     ? "Cloud"
@@ -40,8 +42,10 @@ function CameraStreamCard({
       .getCameraStatus(camera.camera_id)
       .then((res) => {
         if (!active) return;
-        setCamEnabled(res.enabled);
-        setOffline(!res.enabled);
+        const isActive = Boolean(res.active ?? res.enabled);
+        setCamEnabled(isActive);
+        setCamError(res.error ?? null);
+        setOffline(!isActive);
       })
       .catch(() => {});
     return () => {
@@ -51,21 +55,36 @@ function CameraStreamCard({
 
   async function handleToggleCamera() {
     setToggling(true);
+    setCamError(null);
     try {
       const action = camEnabled ? "stop" : "start";
       const res = await api.toggleCamera(camera.camera_id, action);
-      setCamEnabled(res.enabled);
-      if (res.enabled) {
+      const isActive = Boolean(res.active ?? res.enabled);
+      setCamEnabled(isActive);
+      setCamError(res.error ?? null);
+      if (isActive) {
+        setErrorRetries(0);
         setOffline(false);
-        window.setTimeout(() => setRetryKey((k) => k + 1), 600);
+        setStreamNonce((n) => n + 1);
       } else {
         setOffline(true);
       }
-    } catch {
-      // Keep current state if edge worker unreachable
+    } catch (err) {
+      setCamError(err instanceof Error ? err.message : "Failed to toggle camera");
     } finally {
       setToggling(false);
     }
+  }
+
+  function handleStreamError() {
+    if (camEnabled && errorRetries < 3) {
+      setErrorRetries((r) => r + 1);
+      window.setTimeout(() => {
+        setStreamNonce((n) => n + 1);
+      }, 1200);
+      return;
+    }
+    setOffline(true);
   }
 
   // Explicitly tear down Chromium multipart MJPEG socket on unmount or offline toggle
@@ -76,7 +95,7 @@ function CameraStreamCard({
         el.src = "";
       }
     };
-  }, [offline, retryKey]);
+  }, [offline, streamNonce]);
 
   return (
     <div className="overflow-hidden rounded-lg border border-border bg-surface">
@@ -137,10 +156,10 @@ function CameraStreamCard({
         {!offline ? (
           <img
             ref={imgRef}
-            key={retryKey}
-            src={`${api.streamUrl(camera.camera_id)}?t=${retryKey}`}
+            key={streamNonce}
+            src={`${api.streamUrl(camera.camera_id)}?t=${streamNonce}`}
             alt={`Live anonymized stream for ${camera.name}`}
-            onError={() => setOffline(true)}
+            onError={handleStreamError}
             className="h-full w-full object-contain"
           />
         ) : (
@@ -152,9 +171,11 @@ function CameraStreamCard({
                 : "Stream offline or awaiting frames"}
             </p>
             <p className="max-w-xs text-[11px] text-fg-muted">
-              {isOnDemand && !camEnabled
-                ? "Click Start Live Camera to open your PC webcam and run real-time PPE detection."
-                : "Start edge-worker on port 8001 or connect a Method 2 capture agent to resume live feed."}
+              {camError
+                ? camError
+                : isOnDemand && !camEnabled
+                  ? "Click Start Live Camera to open your PC webcam and run real-time PPE detection."
+                  : "Start edge-worker on port 8001 or connect a Method 2 capture agent to resume live feed."}
             </p>
             {isOnDemand ? (
               <button
@@ -170,8 +191,9 @@ function CameraStreamCard({
               <button
                 type="button"
                 onClick={() => {
+                  setErrorRetries(0);
                   setOffline(false);
-                  setRetryKey((k) => k + 1);
+                  setStreamNonce((n) => n + 1);
                 }}
                 className="touch-target mt-1 inline-flex min-h-[36px] items-center gap-1.5 rounded-md border border-border bg-surface px-3 py-1.5 text-xs font-medium text-fg hover:bg-surface-muted"
               >
