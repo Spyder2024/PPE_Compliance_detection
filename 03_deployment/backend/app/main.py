@@ -15,6 +15,7 @@ from pathlib import Path
 from typing import Any
 from urllib.parse import urlsplit, urlunsplit
 
+import httpx
 import yaml
 from fastapi import (
     BackgroundTasks,
@@ -33,6 +34,8 @@ from fastapi.responses import FileResponse, JSONResponse, StreamingResponse
 from .alerts import CooldownDeduplicator, TelegramAlertDispatcher, get_evidence_dir
 from .audit_worker import generate_shift_audit
 from .database import (
+    bulk_update_event_triage,
+    delete_events,
     get_db_path,
     get_journal_mode,
     get_stats,
@@ -43,6 +46,8 @@ from .database import (
     update_event_triage,
 )
 from .models import (
+    BulkTriageRequest,
+    DeleteEventsRequest,
     EventCreate,
     EventResponse,
     EventStatus,
@@ -70,6 +75,8 @@ worker_telemetry: dict[str, Any] = {
     "inference_latency_ms": 0.0,
     "dropped_frames": 0,
     "active_streams": 0,
+    "model_name": None,
+    "num_classes": None,
 }
 
 
@@ -248,6 +255,8 @@ def metrics() -> MetricsResponse:
         inference_latency_ms=float(worker_telemetry["inference_latency_ms"]),
         dropped_frames=int(worker_telemetry["dropped_frames"]),
         active_streams=int(worker_telemetry["active_streams"]),
+        model_name=worker_telemetry.get("model_name"),
+        num_classes=worker_telemetry.get("num_classes"),
         gpu_vram_used_mb=used_mb,
         gpu_vram_total_mb=total_mb,
         telemetry_source=source,
@@ -331,6 +340,83 @@ def triage_event(event_id: str, payload: EventTriageUpdate) -> EventResponse:
     if updated is None:
         raise HTTPException(status_code=404, detail=f"Event '{event_id}' not found")
     return EventResponse(**updated, deduplicated=False)
+
+
+@app.post("/api/events/bulk-triage", dependencies=[Depends(verify_api_key)])
+def bulk_triage_events(payload: BulkTriageRequest) -> dict[str, Any]:
+    updated_count = bulk_update_event_triage(
+        event_ids=payload.event_ids,
+        status=payload.status,
+        audit_summary=payload.audit_summary,
+    )
+    return {"updated_count": updated_count, "status": payload.status}
+
+
+def _remove_snapshot_files(filenames: list[str]) -> int:
+    evidence_root = get_evidence_dir().resolve()
+    removed = 0
+    for fname in filenames:
+        if not fname or "\x00" in fname or Path(fname).is_absolute():
+            continue
+        candidate = (evidence_root / Path(fname).name).resolve()
+        if candidate.parent != evidence_root or candidate.is_symlink():
+            continue
+        if candidate.suffix.lower() not in ALLOWED_EVIDENCE_EXTENSIONS:
+            continue
+        try:
+            if candidate.is_file():
+                candidate.unlink()
+                removed += 1
+        except OSError:
+            pass
+    return removed
+
+
+@app.post("/api/events/delete", dependencies=[Depends(verify_api_key)])
+def delete_events_endpoint(payload: DeleteEventsRequest) -> dict[str, Any]:
+    if not payload.clear_all and not payload.event_ids:
+        raise HTTPException(status_code=400, detail="Provide event_ids or clear_all=true")
+    deleted_count, snapshots = delete_events(
+        event_ids=payload.event_ids, clear_all=payload.clear_all
+    )
+    removed_snapshots = _remove_snapshot_files(snapshots)
+    return {"deleted_count": deleted_count, "removed_snapshots": removed_snapshots}
+
+
+def _edge_preview_base_url() -> str:
+    return os.environ.get("EDGE_PREVIEW_URL", "http://127.0.0.1:8001").rstrip("/")
+
+
+@app.get("/api/camera/{camera_id}/status")
+async def proxy_camera_status(camera_id: str) -> dict[str, Any]:
+    try:
+        async with httpx.AsyncClient(timeout=3.0) as client:
+            resp = await client.get(f"{_edge_preview_base_url()}/api/camera/{camera_id}/status")
+            if resp.status_code >= 400:
+                raise HTTPException(status_code=resp.status_code, detail=resp.text)
+            return resp.json()
+    except HTTPException:
+        raise
+    except Exception as exc:
+        raise HTTPException(status_code=503, detail=f"Edge worker unreachable: {type(exc).__name__}")
+
+
+@app.post("/api/camera/{camera_id}/toggle", dependencies=[Depends(verify_api_key)])
+async def proxy_camera_toggle(camera_id: str, action: str | None = None) -> dict[str, Any]:
+    try:
+        params = {"action": action} if action else {}
+        async with httpx.AsyncClient(timeout=5.0) as client:
+            resp = await client.post(
+                f"{_edge_preview_base_url()}/api/camera/{camera_id}/toggle",
+                params=params,
+            )
+            if resp.status_code >= 400:
+                raise HTTPException(status_code=resp.status_code, detail=resp.text)
+            return resp.json()
+    except HTTPException:
+        raise
+    except Exception as exc:
+        raise HTTPException(status_code=503, detail=f"Edge worker unreachable: {type(exc).__name__}")
 
 
 @app.get("/api/stats")

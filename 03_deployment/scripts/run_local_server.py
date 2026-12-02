@@ -40,38 +40,53 @@ def _build_runtime_cameras(
     rtsp_url_override: str | None,
 ) -> Path:
     base_cfg = yaml.safe_load(DEFAULT_CAMERAS_YAML.read_text(encoding="utf-8")) or {}
-    cameras: list[dict[str, Any]] = base_cfg.get("cameras", [])
-    selected = next((dict(c) for c in cameras if c.get("camera_id") == camera_id), None)
-    if selected is None:
-        selected = {
+    cameras: list[dict[str, Any]] = [dict(c) for c in base_cfg.get("cameras", [])]
+
+    runtime_cams: list[dict[str, Any]] = []
+    primary = next((dict(c) for c in cameras if c.get("camera_id") == camera_id), None)
+    if primary is None:
+        primary = {
             "camera_id": camera_id,
-            "name": f"Local Lab Camera ({camera_id})",
+            "name": "Manufacturing & Welding Lab Bay",
             "target_fps": 4,
             "window_sec": 2.0,
             "min_ratio": 0.75,
             "min_samples": 4,
             "cooldown_sec": 60,
+            "on_demand": False,
             "roi_polygon": [[0.05, 0.10], [0.95, 0.10], [0.95, 0.95], [0.05, 0.95]],
-            "required_ppe": ["safety_glasses", "apron_coat", "safety_shoes"],
+            "required_ppe": ["safety_glasses", "apron_coat", "gloves", "safety_shoes"],
         }
 
     if source_mode == "webcam":
-        selected["rtsp_url"] = str(webcam_index)
+        primary["rtsp_url"] = str(webcam_index)
+        primary["on_demand"] = False
     elif source_mode == "demo":
         if not DEMO_MP4.is_file():
             raise FileNotFoundError(
-                f"Demo video not found at {DEMO_MP4}. Run 03_deployment/scripts/run_e2e_smoke_test.py once to generate it."
+                f"Demo video not found at {DEMO_MP4}. Run 03_deployment/scripts/build_demo_video.py first."
             )
-        selected["rtsp_url"] = str(DEMO_MP4.resolve())
+        primary["rtsp_url"] = str(DEMO_MP4.resolve())
+        primary["on_demand"] = False
     elif source_mode == "rtsp":
         if rtsp_url_override:
-            selected["rtsp_url"] = rtsp_url_override
-        elif not selected.get("rtsp_url"):
-            selected["rtsp_url"] = os.environ.get("RTSP_URL", "rtsp://127.0.0.1:8554/lathe_bay_01")
+            primary["rtsp_url"] = rtsp_url_override
+        elif not primary.get("rtsp_url"):
+            primary["rtsp_url"] = os.environ.get("RTSP_URL", "rtsp://127.0.0.1:8554/lathe_bay_01")
+        primary["on_demand"] = False
+    runtime_cams.append(primary)
+
+    # Always include on-demand webcam Bay 2 (live_camera_01) when primary is not live_camera_01
+    if camera_id != "live_camera_01":
+        live_cam = next((dict(c) for c in cameras if c.get("camera_id") == "live_camera_01"), None)
+        if live_cam is not None:
+            live_cam["rtsp_url"] = str(webcam_index)
+            live_cam["on_demand"] = True
+            runtime_cams.append(live_cam)
 
     STORAGE_DIR.mkdir(parents=True, exist_ok=True)
     RUNTIME_CAMERAS_YAML.write_text(
-        yaml.safe_dump({"cameras": [selected]}, sort_keys=False), encoding="utf-8"
+        yaml.safe_dump({"cameras": runtime_cams}, sort_keys=False), encoding="utf-8"
     )
     return RUNTIME_CAMERAS_YAML
 

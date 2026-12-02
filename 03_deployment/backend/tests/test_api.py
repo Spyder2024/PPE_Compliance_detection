@@ -252,6 +252,44 @@ class TestSafetyAPI(unittest.TestCase):
         py_files = list(frontend_dir.glob("*.py"))
         self.assertEqual(py_files, [], f"Unexpected Python files in thin React frontend: {py_files}")
 
+    def test_bulk_triage_and_delete_clear(self) -> None:
+        for idx in range(3):
+            self.client.post(
+                "/api/events",
+                json={
+                    "event_id": f"evt_bulk_{idx}",
+                    "camera_id": "lathe_bay_01",
+                    "track_id": f"Track_{idx}",
+                    "violation_type": "missing_apron_coat",
+                    "confidence": 0.85,
+                    "duration_sec": 2.2,
+                    "snapshot_filename": self.valid_snap.name,
+                    "severity": "WARNING",
+                },
+            )
+
+        r_bulk = self.client.post(
+            "/api/events/bulk-triage",
+            json={"event_ids": ["evt_bulk_0", "evt_bulk_1"], "status": "ACKNOWLEDGED"},
+        )
+        self.assertEqual(r_bulk.status_code, 200)
+        self.assertEqual(r_bulk.json()["updated_count"], 2)
+
+        r_del = self.client.post(
+            "/api/events/delete",
+            json={"event_ids": ["evt_bulk_0"]},
+        )
+        self.assertEqual(r_del.status_code, 200)
+        self.assertEqual(r_del.json()["deleted_count"], 1)
+
+        r_clear = self.client.post(
+            "/api/events/delete",
+            json={"clear_all": True},
+        )
+        self.assertEqual(r_clear.status_code, 200)
+        self.assertEqual(r_clear.json()["deleted_count"], 2)
+        self.assertEqual(self.client.get("/api/stats").json()["total_events"], 0)
+
 
 if __name__ == "__main__":
     unittest.main(verbosity=2)

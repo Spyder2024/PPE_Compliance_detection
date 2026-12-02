@@ -5,11 +5,16 @@ Importing this module never initializes CUDA or loads PyTorch weights until trac
 
 from __future__ import annotations
 
+import logging
 import os
 from dataclasses import dataclass
+from datetime import datetime, timezone
+from pathlib import Path
 from typing import Any, Optional
 
 import numpy as np
+
+logger = logging.getLogger("edge_worker.tracker")
 
 CANONICAL_CLASSES: dict[int, str] = {
     0: "person",
@@ -53,12 +58,30 @@ class PPETrackerEngine:
         self.device = device
         self.tracker_cfg = tracker_cfg
         self._model: Any = None
+        self.model_name: str = Path(self.weights_path).name
+        self.num_classes: int = len(CANONICAL_CLASSES)
 
     def _ensure_loaded(self) -> Any:
         if self._model is None:
             from ultralytics import YOLO
 
+            wp = Path(self.weights_path)
+            mtime_iso = (
+                datetime.fromtimestamp(wp.stat().st_mtime, tz=timezone.utc).isoformat()
+                if wp.is_file()
+                else "missing"
+            )
             self._model = YOLO(self.weights_path, task="detect")
+            names = getattr(self._model, "names", None) or CANONICAL_CLASSES
+            self.model_name = wp.name
+            self.num_classes = len(names)
+            logger.info(
+                "Loaded YOLO weights=%s | mtime=%s | num_classes=%d | names=%s",
+                wp.name,
+                mtime_iso,
+                self.num_classes,
+                names,
+            )
         return self._model
 
     def track_frame(self, frame: np.ndarray) -> list[Detection]:

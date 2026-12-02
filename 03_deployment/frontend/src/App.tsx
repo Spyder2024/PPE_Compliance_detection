@@ -274,20 +274,54 @@ export function App() {
   async function handleBulkTriage(eventIds: string[], status: EventStatus, auditSummary?: string) {
     setBusyEventId("bulk");
     try {
-      const updatedList = await Promise.all(
-        eventIds.map((id) => api.triageEvent(id, status, auditSummary))
-      );
-      const updatedMap = new Map(updatedList.map((u) => [u.event_id, u]));
+      await api.bulkTriageEvents(eventIds, status, auditSummary);
+      const idSet = new Set(eventIds);
       for (const id of eventIds) dismissedIdsRef.current.add(id);
-      setEvents((prev) => prev.map((e) => updatedMap.get(e.event_id) ?? e));
-      if (bannerEvent && updatedMap.has(bannerEvent.event_id)) {
+      setEvents((prev) =>
+        prev.map((e) =>
+          idSet.has(e.event_id)
+            ? { ...e, status, audit_summary: auditSummary ?? e.audit_summary }
+            : e
+        )
+      );
+      if (bannerEvent && idSet.has(bannerEvent.event_id)) {
         setBannerEvent(null);
       }
-      const nextStats = await api.getStats();
-      setStats(nextStats);
+      await fetchFullSnapshot(false);
       showToast(`Updated ${eventIds.length} incident(s) to ${formatStatusLabel(status)}`);
     } catch (err) {
       setApiError(err instanceof Error ? err.message : "Bulk triage failed");
+    } finally {
+      setBusyEventId(null);
+    }
+  }
+
+  async function handleDeleteSelected(eventIds: string[]) {
+    setBusyEventId("bulk-delete");
+    try {
+      const res = await api.deleteEvents({ event_ids: eventIds });
+      const idSet = new Set(eventIds);
+      if (bannerEvent && idSet.has(bannerEvent.event_id)) {
+        setBannerEvent(null);
+      }
+      await fetchFullSnapshot(false);
+      showToast(`Deleted ${res.deleted_count} incident(s)`);
+    } catch (err) {
+      setApiError(err instanceof Error ? err.message : "Failed to delete selected incidents");
+    } finally {
+      setBusyEventId(null);
+    }
+  }
+
+  async function handleClearAll() {
+    setBusyEventId("clear-all");
+    try {
+      const res = await api.deleteEvents({ clear_all: true });
+      setBannerEvent(null);
+      await fetchFullSnapshot(false);
+      showToast(`Cleared ${res.deleted_count} incident(s)`);
+    } catch (err) {
+      setApiError(err instanceof Error ? err.message : "Failed to clear incidents");
     } finally {
       setBusyEventId(null);
     }
@@ -447,6 +481,8 @@ export function App() {
               onClearPreset={() => setTriagePreset(null)}
               onTriage={handleTriage}
               onBulkTriage={handleBulkTriage}
+              onDeleteSelected={handleDeleteSelected}
+              onClearAll={handleClearAll}
               busyId={busyEventId}
             />
           )}

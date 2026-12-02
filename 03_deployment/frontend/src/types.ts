@@ -24,6 +24,7 @@ export interface CameraConfig {
   target_fps?: number;
   required_ppe: string[];
   deployment_mode?: string;
+  on_demand?: boolean;
 }
 
 export interface HealthResponse {
@@ -41,6 +42,8 @@ export interface MetricsResponse {
   inference_latency_ms: number;
   dropped_frames: number;
   active_streams: number;
+  model_name?: string | null;
+  num_classes?: number | null;
   gpu_vram_used_mb: number | null;
   gpu_vram_total_mb: number | null;
   telemetry_source: string;

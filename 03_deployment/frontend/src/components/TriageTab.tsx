@@ -10,6 +10,7 @@ import {
   RotateCcw,
   Search,
   Slash,
+  Trash2,
   X,
 } from "lucide-react";
 import {
@@ -34,6 +35,8 @@ interface TriageTabProps {
   onClearPreset?: () => void;
   onTriage: (eventId: string, status: EventStatus, auditSummary?: string) => Promise<void>;
   onBulkTriage: (eventIds: string[], status: EventStatus, auditSummary?: string) => Promise<void>;
+  onDeleteSelected: (eventIds: string[]) => Promise<void>;
+  onClearAll: () => Promise<void>;
   busyId: string | null;
 }
 
@@ -110,6 +113,8 @@ export function TriageTab({
   onClearPreset,
   onTriage,
   onBulkTriage,
+  onDeleteSelected,
+  onClearAll,
   busyId,
 }: TriageTabProps) {
   const [cameraFilter, setCameraFilter] = useState("ALL");
@@ -291,6 +296,22 @@ export function TriageTab({
     setSelectedIds(new Set());
   }
 
+  async function runBulkDelete() {
+    const ids = Array.from(selectedIds);
+    if (ids.length === 0) return;
+    await onDeleteSelected(ids);
+    setSelectedIds(new Set());
+  }
+
+  async function runClearAll() {
+    if (events.length === 0) return;
+    if (!window.confirm(`Delete all ${events.length} violation incident(s) and snapshots?`)) {
+      return;
+    }
+    await onClearAll();
+    setSelectedIds(new Set());
+  }
+
   return (
     <div className="space-y-4">
       <div className="flex flex-wrap items-center justify-between gap-3 rounded-lg border border-border bg-surface px-4 py-3">
@@ -380,6 +401,18 @@ export function TriageTab({
           <span>
             {filtered.length} / {events.length}
           </span>
+          {events.length > 0 && (
+            <button
+              type="button"
+              disabled={busyId !== null}
+              onClick={() => void runClearAll()}
+              className="touch-target inline-flex min-h-[32px] items-center gap-1 rounded-md border border-danger/30 bg-danger/10 px-2.5 py-1 font-sans text-xs font-medium text-danger-fg hover:bg-danger/20 disabled:opacity-40"
+              title="Clear all stored incidents before a demo"
+            >
+              <Trash2 className="h-3.5 w-3.5" aria-hidden="true" />
+              Clear All
+            </button>
+          )}
         </div>
       </div>
 
@@ -412,14 +445,23 @@ export function TriageTab({
               onClick={() => void runBulk("RESOLVED")}
               className="min-h-[34px] rounded-md border border-ok/30 bg-ok/10 px-3 py-1 text-xs font-medium text-ok-fg hover:bg-ok/20 disabled:opacity-40"
             >
-              Resolve Selected
+              Resolve
+            </button>
+            <button
+              type="button"
+              disabled={busyId !== null}
+              onClick={() => void runBulkDelete()}
+              className="inline-flex min-h-[34px] items-center gap-1 rounded-md border border-danger/30 bg-danger/10 px-3 py-1 text-xs font-medium text-danger-fg hover:bg-danger/20 disabled:opacity-40"
+            >
+              <Trash2 className="h-3.5 w-3.5" aria-hidden="true" />
+              Delete Selected
             </button>
             <button
               type="button"
               onClick={() => setSelectedIds(new Set())}
               className="min-h-[34px] rounded-md px-2 text-xs text-fg-muted hover:text-fg"
             >
-              Clear
+              Clear Selection
             </button>
           </div>
         </div>

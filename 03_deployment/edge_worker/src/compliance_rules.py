@@ -19,7 +19,7 @@ from .tracker_engine import Detection
 
 # Anatomical sub-regions of a person box as (y_start_frac, y_end_frac):
 #   Head/Face: top 30% (0.00 - 0.30)
-#   Torso:     middle 45% (0.25 - 0.70)
+#   Torso:     expanded (0.15 - 0.85) so lab coats & workshop aprons below the waist match cleanly
 #   Feet:      bottom 25% (0.75 - 1.00)
 #   Hands:     full person box (0.00 - 1.00)
 ANATOMICAL_ZONES: dict[str, tuple[float, float]] = {
@@ -27,7 +27,7 @@ ANATOMICAL_ZONES: dict[str, tuple[float, float]] = {
     "welding_helmet": (0.00, 0.30),
     "earmuffs": (0.00, 0.30),
     "face": (0.00, 0.30),
-    "apron_coat": (0.25, 0.70),
+    "apron_coat": (0.15, 0.85),
     "gloves": (0.00, 1.00),
     "hands": (0.00, 1.00),
     "safety_shoes": (0.75, 1.00),
@@ -76,6 +76,22 @@ def compute_ioa(
     inter = max(0.0, ix2 - ix1) * max(0.0, iy2 - iy1)
     ppe_area = max(0.0, ppe_box[2] - ppe_box[0]) * max(0.0, ppe_box[3] - ppe_box[1])
     return (inter / ppe_area) if ppe_area > 0.0 else 0.0
+
+
+def compute_min_overlap(
+    box_a: tuple[float, float, float, float],
+    box_b: tuple[float, float, float, float],
+) -> float:
+    """Compute Intersection / min(Area(A), Area(B)) for partial-crop/long-coat matching."""
+    ix1 = max(box_a[0], box_b[0])
+    iy1 = max(box_a[1], box_b[1])
+    ix2 = min(box_a[2], box_b[2])
+    iy2 = min(box_a[3], box_b[3])
+    inter = max(0.0, ix2 - ix1) * max(0.0, iy2 - iy1)
+    area_a = max(0.0, box_a[2] - box_a[0]) * max(0.0, box_a[3] - box_a[1])
+    area_b = max(0.0, box_b[2] - box_b[0]) * max(0.0, box_b[3] - box_b[1])
+    denom = min(area_a, area_b)
+    return (inter / denom) if denom > 0.0 else 0.0
 
 
 def anatomical_zone_box(
@@ -142,10 +158,18 @@ class ComplianceRuleEngine:
         px1, py1, px2, py2 = person.bbox_xyxy
         zone = anatomical_zone_box(person.bbox_xyxy, req)
 
-        has_ppe = any(
-            d.class_name == req and compute_ioa(d.bbox_xyxy, zone) >= self.ioa_threshold
-            for d in detections
-        )
+        if req == "apron_coat":
+            has_ppe = any(
+                d.class_name == "apron_coat"
+                and d.conf >= 0.25
+                and compute_min_overlap(d.bbox_xyxy, zone) >= 0.25
+                for d in detections
+            )
+        else:
+            has_ppe = any(
+                d.class_name == req and compute_ioa(d.bbox_xyxy, zone) >= self.ioa_threshold
+                for d in detections
+            )
         if has_ppe:
             return ComplianceState.COMPLIANT
 

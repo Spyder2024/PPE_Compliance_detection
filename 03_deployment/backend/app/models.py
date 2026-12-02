@@ -53,6 +53,21 @@ class EventTriageUpdate(BaseModel):
     audit_summary: str | None = Field(default=None, max_length=1000)
 
 
+class BulkTriageRequest(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    event_ids: list[str] = Field(min_length=1, max_length=500)
+    status: EventStatus
+    audit_summary: str | None = Field(default=None, max_length=1000)
+
+
+class DeleteEventsRequest(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    event_ids: list[str] = Field(default_factory=list, max_length=500)
+    clear_all: bool = False
+
+
 class ShiftAuditReport(BaseModel):
     period: str
     total_events: int = Field(ge=0)
@@ -71,6 +86,8 @@ class WorkerTelemetryUpdate(BaseModel):
     inference_latency_ms: float = Field(ge=0.0, le=60000.0)
     dropped_frames: int = Field(ge=0)
     active_streams: int = Field(ge=0, le=64)
+    model_name: str | None = Field(default=None, max_length=128)
+    num_classes: int | None = Field(default=None, ge=1, le=256)
 
 
 class HealthResponse(BaseModel):
@@ -88,6 +105,8 @@ class MetricsResponse(BaseModel):
     inference_latency_ms: float
     dropped_frames: int
     active_streams: int
+    model_name: str | None = None
+    num_classes: int | None = None
     gpu_vram_used_mb: float | None = None
     gpu_vram_total_mb: float | None = None
     telemetry_source: str

@@ -51,6 +51,35 @@ export const api = {
       headers: mutatingHeaders(),
       body: JSON.stringify({ status, audit_summary: auditSummary ?? null }),
     }),
+  bulkTriageEvents: (eventIds: string[], status: EventStatus, auditSummary?: string) =>
+    fetchJson<{ updated_count: number; status: EventStatus }>("/api/events/bulk-triage", {
+      method: "POST",
+      headers: mutatingHeaders(),
+      body: JSON.stringify({ event_ids: eventIds, status, audit_summary: auditSummary ?? null }),
+    }),
+  deleteEvents: (opts: { event_ids?: string[]; clear_all?: boolean }) =>
+    fetchJson<{ deleted_count: number; removed_snapshots: number }>("/api/events/delete", {
+      method: "POST",
+      headers: mutatingHeaders(),
+      body: JSON.stringify({
+        event_ids: opts.event_ids ?? [],
+        clear_all: Boolean(opts.clear_all),
+      }),
+    }),
+  getCameraStatus: (cameraId: string) =>
+    fetchJson<{ camera_id: string; enabled: boolean; streaming: boolean }>(
+      `/api/camera/${encodeURIComponent(cameraId)}/status`
+    ),
+  toggleCamera: (cameraId: string, action?: "start" | "stop") => {
+    const qs = action ? `?action=${encodeURIComponent(action)}` : "";
+    return fetchJson<{ camera_id: string; enabled: boolean }>(
+      `/api/camera/${encodeURIComponent(cameraId)}/toggle${qs}`,
+      {
+        method: "POST",
+        headers: mutatingHeaders(),
+      }
+    );
+  },
   generateShiftAudit: (period = "Last 8 Hours") =>
     fetchJson<ShiftAuditReport>(`/api/audit/shift-summary?period=${encodeURIComponent(period)}`, {
       method: "POST",

@@ -110,6 +110,50 @@ def get_event_by_event_id(event_id: str) -> dict[str, Any] | None:
         return dict(row) if row else None
 
 
+def bulk_update_event_triage(
+    event_ids: list[str], status: str, audit_summary: str | None = None
+) -> int:
+    if not event_ids:
+        return 0
+    placeholders = ",".join("?" for _ in event_ids)
+    with get_conn() as conn:
+        if audit_summary is not None:
+            cur = conn.execute(
+                f"UPDATE events SET status = ?, audit_summary = ? WHERE event_id IN ({placeholders})",
+                [status, audit_summary, *event_ids],
+            )
+        else:
+            cur = conn.execute(
+                f"UPDATE events SET status = ? WHERE event_id IN ({placeholders})",
+                [status, *event_ids],
+            )
+        return int(cur.rowcount)
+
+
+def delete_events(
+    event_ids: list[str] | None = None, clear_all: bool = False
+) -> tuple[int, list[str]]:
+    with get_conn() as conn:
+        if clear_all:
+            rows = conn.execute("SELECT snapshot_filename FROM events").fetchall()
+            snapshots = [str(r["snapshot_filename"]) for r in rows if r["snapshot_filename"]]
+            cur = conn.execute("DELETE FROM events")
+            return int(cur.rowcount), snapshots
+        if not event_ids:
+            return 0, []
+        placeholders = ",".join("?" for _ in event_ids)
+        rows = conn.execute(
+            f"SELECT snapshot_filename FROM events WHERE event_id IN ({placeholders})",
+            event_ids,
+        ).fetchall()
+        snapshots = [str(r["snapshot_filename"]) for r in rows if r["snapshot_filename"]]
+        cur = conn.execute(
+            f"DELETE FROM events WHERE event_id IN ({placeholders})",
+            event_ids,
+        )
+        return int(cur.rowcount), snapshots
+
+
 def list_events(
     *,
     camera_id: str | None = None,
@@ -159,6 +203,50 @@ def update_event_triage(
             return None
         row = conn.execute("SELECT * FROM events WHERE event_id = ?", (event_id,)).fetchone()
         return dict(row) if row else None
+
+
+def bulk_update_event_triage(
+    event_ids: list[str], status: str, audit_summary: str | None = None
+) -> int:
+    if not event_ids:
+        return 0
+    placeholders = ",".join("?" for _ in event_ids)
+    with get_conn() as conn:
+        if audit_summary is not None:
+            cur = conn.execute(
+                f"UPDATE events SET status = ?, audit_summary = ? WHERE event_id IN ({placeholders})",
+                [status, audit_summary, *event_ids],
+            )
+        else:
+            cur = conn.execute(
+                f"UPDATE events SET status = ? WHERE event_id IN ({placeholders})",
+                [status, *event_ids],
+            )
+        return int(cur.rowcount)
+
+
+def delete_events(
+    event_ids: list[str] | None = None, clear_all: bool = False
+) -> tuple[int, list[str]]:
+    with get_conn() as conn:
+        if clear_all:
+            rows = conn.execute("SELECT snapshot_filename FROM events").fetchall()
+            snapshots = [str(r["snapshot_filename"]) for r in rows if r["snapshot_filename"]]
+            cur = conn.execute("DELETE FROM events")
+            return int(cur.rowcount), snapshots
+        if not event_ids:
+            return 0, []
+        placeholders = ",".join("?" for _ in event_ids)
+        rows = conn.execute(
+            f"SELECT snapshot_filename FROM events WHERE event_id IN ({placeholders})",
+            event_ids,
+        ).fetchall()
+        snapshots = [str(r["snapshot_filename"]) for r in rows if r["snapshot_filename"]]
+        cur = conn.execute(
+            f"DELETE FROM events WHERE event_id IN ({placeholders})",
+            event_ids,
+        )
+        return int(cur.rowcount), snapshots
 
 
 def get_total_events_count() -> int:

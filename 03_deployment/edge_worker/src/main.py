@@ -163,9 +163,13 @@ _jpegs_lock = threading.Lock()
 _ingest_buffers: dict[str, CloudIngestBuffer] = {}
 _ingest_lock = threading.Lock()
 _cloud_frame_hook: Callable[[str, np.ndarray, float], None] | None = None
+_camera_enabled: dict[str, bool] = {}
+_camera_state_lock = threading.Lock()
 
 _worker_stats: dict[str, Any] = {
     "deployment_mode": "local",
+    "model_name": "universal_best.pt",
+    "num_classes": 10,
     "fps": 0.0,
     "inference_latency_ms": 0.0,
     "dropped_frames": 0,
@@ -199,12 +203,45 @@ def preview_health() -> dict[str, Any]:
             }
             for cid, b in _ingest_buffers.items()
         }
+    with _camera_state_lock:
+        cam_states = dict(_camera_enabled)
     return {
         "status": "ok",
         "active_preview_streams": streams,
+        "camera_states": cam_states,
         **_worker_stats,
         "ingest_cameras": ingest_info,
     }
+
+
+@preview_app.get("/api/camera/{camera_id}/status")
+def camera_status(camera_id: str) -> dict[str, Any]:
+    with _camera_state_lock:
+        if camera_id not in _camera_enabled:
+            raise HTTPException(status_code=404, detail=f"Camera '{camera_id}' not configured")
+        enabled = _camera_enabled[camera_id]
+    with _jpegs_lock:
+        streaming = camera_id in _latest_jpegs
+    return {"camera_id": camera_id, "enabled": enabled, "streaming": streaming}
+
+
+@preview_app.post("/api/camera/{camera_id}/toggle")
+def toggle_camera(camera_id: str, action: str | None = None) -> dict[str, Any]:
+    with _camera_state_lock:
+        if camera_id not in _camera_enabled:
+            raise HTTPException(status_code=404, detail=f"Camera '{camera_id}' not configured")
+        if action == "start":
+            _camera_enabled[camera_id] = True
+        elif action == "stop":
+            _camera_enabled[camera_id] = False
+        else:
+            _camera_enabled[camera_id] = not _camera_enabled[camera_id]
+        enabled = _camera_enabled[camera_id]
+    if not enabled:
+        with _jpegs_lock:
+            _latest_jpegs.pop(camera_id, None)
+    logger.info("Camera '%s' toggled -> enabled=%s", camera_id, enabled)
+    return {"camera_id": camera_id, "enabled": enabled}
 
 
 def _mjpeg_generator(camera_id: str) -> Iterator[bytes]:
@@ -434,22 +471,45 @@ async def run_camera_loop(
     camera_id = str(cam_cfg["camera_id"])
     source = str(cam_cfg.get("rtsp_url") or cam_cfg.get("source"))
     target_fps = float(cam_cfg.get("target_fps", 4.0))
+    on_demand = bool(cam_cfg.get("on_demand", False))
     rules, roi_polygon = _build_rules(cam_cfg)
 
-    reader = RTSPStreamReader(source=source, target_fps=target_fps)
-    reader.start()
+    with _camera_state_lock:
+        _camera_enabled.setdefault(camera_id, not on_demand)
+
     tracker = PPETrackerEngine(weights_path=weights_path)
+    reader: RTSPStreamReader | None = None
 
     logger.info(
-        "Started LOCAL edge worker stream '%s' (%s @ %.1f FPS)",
+        "Registered LOCAL edge worker stream '%s' (%s @ %.1f FPS, on_demand=%s)",
         camera_id,
         redact_stream_url(source),
         target_fps,
+        on_demand,
     )
 
     async with httpx.AsyncClient() as client:
         try:
             while True:
+                with _camera_state_lock:
+                    enabled = _camera_enabled.get(camera_id, True)
+
+                if not enabled:
+                    if reader is not None:
+                        await asyncio.to_thread(reader.stop)
+                        reader = None
+                        with _jpegs_lock:
+                            _latest_jpegs.pop(camera_id, None)
+                        telemetry_bucket.pop(camera_id, None)
+                        logger.info("Stopped on-demand camera '%s' (device released)", camera_id)
+                    await asyncio.sleep(0.25)
+                    continue
+
+                if reader is None:
+                    reader = RTSPStreamReader(source=source, target_fps=target_fps)
+                    reader.start()
+                    logger.info("Started camera '%s' (%s)", camera_id, redact_stream_url(source))
+
                 item = await asyncio.to_thread(reader.read, 1.0)
                 if item is None:
                     await asyncio.sleep(0.1)
@@ -459,6 +519,8 @@ async def run_camera_loop(
                 violations, blurred, infer_ms = await asyncio.to_thread(
                     process_frame_sync, camera_id, frame, ts, tracker, rules, roi_polygon
                 )
+                _worker_stats["model_name"] = tracker.model_name
+                _worker_stats["num_classes"] = tracker.num_classes
                 await _dispatch_violations(client, api_url, blurred, evidence_dir, violations, retry_queue)
 
                 telemetry_bucket[camera_id] = {
@@ -467,7 +529,8 @@ async def run_camera_loop(
                     "dropped_frames": float(reader.dropped_frames),
                 }
         finally:
-            reader.stop()
+            if reader is not None:
+                reader.stop()
 
 
 async def run_cloud_camera_loop(
@@ -531,6 +594,8 @@ async def telemetry_reporter(
                 "inference_latency_ms": round(avg_ms, 2),
                 "dropped_frames": total_dropped,
                 "active_streams": active_streams,
+                "model_name": str(_worker_stats.get("model_name", "universal_best.pt")),
+                "num_classes": int(_worker_stats.get("num_classes", 10)),
             }
             _worker_stats.update(payload)
             try:
@@ -563,6 +628,7 @@ async def main() -> None:
     evidence_dir = Path(os.environ.get("EVIDENCE_DIR", str(DEFAULT_EVIDENCE_DIR)))
     retry_path = Path(os.environ.get("RETRY_QUEUE_PATH", str(DEFAULT_RETRY_QUEUE)))
     weights_path = os.environ.get("MODEL_WEIGHTS_PATH", "/app/weights/universal_best.pt")
+    _worker_stats["model_name"] = Path(weights_path).name
     preview_port = int(os.environ.get("EDGE_PREVIEW_PORT", "8001"))
 
     _start_preview_server(preview_port)

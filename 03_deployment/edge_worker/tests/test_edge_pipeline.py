@@ -220,6 +220,25 @@ class TestComplianceRules(unittest.TestCase):
         self.assertEqual(len(alerts), 1)
         self.assertEqual(alerts[0].violation_type, "missing_safety_glasses")
 
+    def test_apron_coat_relaxed_torso_overlap_prevents_false_positive(self) -> None:
+        engine = ComplianceRuleEngine(
+            camera_id="lathe_bay_01",
+            required_ppe=["apron_coat"],
+            roi_polygon=[],
+            window_sec=2.0,
+            min_ratio=0.75,
+            min_samples=4,
+            edge_margin_px=15,
+        )
+        # Person height 400px -> expanded torso zone is y=160..440
+        person = Detection(0, "person", 0.94, (200, 100, 380, 500), track_id=30)
+        # Long lab coat extending below waist with conf=0.28
+        long_coat = Detection(5, "apron_coat", 0.28, (215, 190, 365, 480))
+        self.assertEqual(
+            engine.evaluate_item_state(person, "apron_coat", [person, long_coat], (600, 800)),
+            ComplianceState.COMPLIANT,
+        )
+
 
 class TestRTSPReaderBuffer(unittest.TestCase):
     def test_drop_oldest_maxsize1_never_blocks(self) -> None:

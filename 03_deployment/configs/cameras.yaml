@@ -1,16 +1,16 @@
-# Per-Camera RTSP, Normalized Polygon Hazard ROI, Required PPE Rules & Hysteresis Policy
-# Required PPE class names strictly match 01_dataset/configs/class_mapping.yaml (10-class v2)
+# Per-Camera RTSP/Webcam, Normalized Polygon Hazard ROI, Required PPE Rules & Hysteresis Policy
+# Required PPE class names strictly match 01_dataset/configs/class_mapping.yaml (10-class v2 taxonomy)
 
 cameras:
   - camera_id: lathe_bay_01
-    name: "CNC & Lathe Machining Bay 1"
+    name: "Manufacturing & Welding Lab Bay"
     rtsp_url: "rtsp://mediamtx:8554/lathe_bay_01"
     target_fps: 4
     window_sec: 2.0
     min_ratio: 0.75
     min_samples: 4
     cooldown_sec: 60
-    edge_margin_px: 15
+    on_demand: false
     # Normalized [x, y] polygon coordinates (0.0 - 1.0)
     roi_polygon:
       - [0.05, 0.10]
@@ -23,22 +23,21 @@ cameras:
       - gloves
       - safety_shoes
 
-  - camera_id: welding_bay_02
-    name: "Welding & Fabrication Bay 2"
-    rtsp_url: "rtsp://mediamtx:8554/welding_bay_02"
+  - camera_id: live_camera_01
+    name: "Live Camera Feed — Webcam"
+    rtsp_url: "0"
     target_fps: 4
     window_sec: 2.0
     min_ratio: 0.75
     min_samples: 4
     cooldown_sec: 60
-    edge_margin_px: 15
+    on_demand: true
     roi_polygon:
-      - [0.10, 0.15]
-      - [0.90, 0.15]
-      - [0.90, 0.90]
-      - [0.10, 0.90]
+      - [0.05, 0.10]
+      - [0.95, 0.10]
+      - [0.95, 0.95]
+      - [0.05, 0.95]
     required_ppe:
-      - welding_helmet
-      - gloves
+      - safety_glasses
       - apron_coat
-      - safety_shoes
+      - gloves

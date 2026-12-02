@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from "react";
-import { ArrowUpRight, CameraOff, Lock, RefreshCw, Video } from "lucide-react";
+import { ArrowUpRight, Camera, CameraOff, Lock, RefreshCw, Square, Video } from "lucide-react";
 import { api } from "../api";
 import type { CameraConfig, MetricsResponse, StatsResponse } from "../types";
 
@@ -21,10 +21,52 @@ function CameraStreamCard({
   unackCount: number;
   onInspectCamera: (cameraId: string) => void;
 }) {
-  const [offline, setOffline] = useState(false);
+  const isOnDemand = Boolean(camera.on_demand);
+  const [camEnabled, setCamEnabled] = useState(!isOnDemand);
+  const [toggling, setToggling] = useState(false);
+  const [offline, setOffline] = useState(isOnDemand);
   const [retryKey, setRetryKey] = useState(0);
   const imgRef = useRef<HTMLImageElement | null>(null);
-  const modeLabel = camera.rtsp_url?.startsWith("ws") ? "Cloud" : "Local";
+  const modeLabel = camera.rtsp_url?.startsWith("ws")
+    ? "Cloud"
+    : isOnDemand
+      ? "Webcam"
+      : "Local";
+
+  useEffect(() => {
+    if (!isOnDemand) return;
+    let active = true;
+    api
+      .getCameraStatus(camera.camera_id)
+      .then((res) => {
+        if (!active) return;
+        setCamEnabled(res.enabled);
+        setOffline(!res.enabled);
+      })
+      .catch(() => {});
+    return () => {
+      active = false;
+    };
+  }, [camera.camera_id, isOnDemand]);
+
+  async function handleToggleCamera() {
+    setToggling(true);
+    try {
+      const action = camEnabled ? "stop" : "start";
+      const res = await api.toggleCamera(camera.camera_id, action);
+      setCamEnabled(res.enabled);
+      if (res.enabled) {
+        setOffline(false);
+        window.setTimeout(() => setRetryKey((k) => k + 1), 600);
+      } else {
+        setOffline(true);
+      }
+    } catch {
+      // Keep current state if edge worker unreachable
+    } finally {
+      setToggling(false);
+    }
+  }
 
   // Explicitly tear down Chromium multipart MJPEG socket on unmount or offline toggle
   useEffect(() => {
@@ -56,6 +98,30 @@ function CameraStreamCard({
           <p className="font-mono text-xs text-fg-muted">{camera.camera_id}</p>
         </div>
         <div className="flex shrink-0 items-center gap-1.5">
+          {isOnDemand && (
+            <button
+              type="button"
+              disabled={toggling}
+              onClick={() => void handleToggleCamera()}
+              className={`touch-target inline-flex min-h-[30px] items-center gap-1.5 rounded border px-2.5 py-0.5 text-[11px] font-medium transition-colors disabled:opacity-50 ${
+                camEnabled
+                  ? "border-danger/40 bg-danger/10 text-danger-fg hover:bg-danger/20"
+                  : "border-accent/40 bg-accent/10 text-accent hover:bg-accent/20"
+              }`}
+            >
+              {camEnabled ? (
+                <>
+                  <Square className="h-3 w-3" aria-hidden="true" />
+                  Stop Live Camera
+                </>
+              ) : (
+                <>
+                  <Camera className="h-3 w-3" aria-hidden="true" />
+                  Start Live Camera
+                </>
+              )}
+            </button>
+          )}
           <span className="rounded border border-border bg-surface-muted px-2 py-0.5 font-mono text-[11px] text-fg-muted">
             {modeLabel}
           </span>
@@ -80,21 +146,39 @@ function CameraStreamCard({
         ) : (
           <div className="flex h-full w-full flex-col items-center justify-center gap-2 p-6 text-center">
             <CameraOff className="h-7 w-7 text-fg-muted" aria-hidden="true" />
-            <p className="text-xs font-medium text-fg">Stream offline or awaiting frames</p>
-            <p className="max-w-xs text-[11px] text-fg-muted">
-              Start edge-worker on port 8001 or connect a Method 2 capture agent to resume live feed.
+            <p className="text-xs font-medium text-fg">
+              {isOnDemand && !camEnabled
+                ? "Webcam standby (device released)"
+                : "Stream offline or awaiting frames"}
             </p>
-            <button
-              type="button"
-              onClick={() => {
-                setOffline(false);
-                setRetryKey((k) => k + 1);
-              }}
-              className="touch-target mt-1 inline-flex min-h-[36px] items-center gap-1.5 rounded-md border border-border bg-surface px-3 py-1.5 text-xs font-medium text-fg hover:bg-surface-muted"
-            >
-              <RefreshCw className="h-3.5 w-3.5" aria-hidden="true" />
-              Reconnect Stream
-            </button>
+            <p className="max-w-xs text-[11px] text-fg-muted">
+              {isOnDemand && !camEnabled
+                ? "Click Start Live Camera to open your PC webcam and run real-time PPE detection."
+                : "Start edge-worker on port 8001 or connect a Method 2 capture agent to resume live feed."}
+            </p>
+            {isOnDemand ? (
+              <button
+                type="button"
+                disabled={toggling}
+                onClick={() => void handleToggleCamera()}
+                className="touch-target mt-1 inline-flex min-h-[36px] items-center gap-1.5 rounded-md border border-accent/40 bg-accent/10 px-3 py-1.5 text-xs font-medium text-accent hover:bg-accent/20 disabled:opacity-50"
+              >
+                <Camera className="h-3.5 w-3.5" aria-hidden="true" />
+                {camEnabled ? "Reconnect Stream" : "Start Live Camera"}
+              </button>
+            ) : (
+              <button
+                type="button"
+                onClick={() => {
+                  setOffline(false);
+                  setRetryKey((k) => k + 1);
+                }}
+                className="touch-target mt-1 inline-flex min-h-[36px] items-center gap-1.5 rounded-md border border-border bg-surface px-3 py-1.5 text-xs font-medium text-fg hover:bg-surface-muted"
+              >
+                <RefreshCw className="h-3.5 w-3.5" aria-hidden="true" />
+                Reconnect Stream
+              </button>
+            )}
           </div>
         )}
       </div>

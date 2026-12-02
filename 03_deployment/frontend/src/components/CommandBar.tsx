@@ -49,6 +49,12 @@ function TelemetryItems({
           {walOk ? "SQLite WAL" : health?.db_journal_mode?.toUpperCase() || "OFFLINE"}
         </strong>
       </span>
+      <span className="px-2.5" title="Active YOLO model checkpoint and canonical class count">
+        MODEL{" "}
+        <strong className="font-semibold text-fg">
+          {metrics?.model_name ? `${metrics.model_name} · ${metrics.num_classes ?? 10} cls` : "universal_best.pt · 10 cls"}
+        </strong>
+      </span>
     </>
   );
 }
