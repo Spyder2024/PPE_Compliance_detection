@@ -34,9 +34,9 @@ The merging pipeline (\code{01_dataset/scripts/merge_and_remap.py}) enforced fou
   \item \textbf{Stratified-by-Source Splitting:} Each source was deterministically shuffled (\code{seed=42}) and split \textbf{80\% train / 10\% val / 10\% test}, recording exact per-image lineage in \code{source_provenance.json}.
 \end{enumerate}
 
-Table~\ref{tab:sources_v2} summarizes the per-source image counts from raw scan through final stratified splits, yielding \textbf{14,592 unique annotated images} (\code{11,675} train / \code{1,460} val / \code{1,457} test).
+Table~\ref{tab:sources_v2} and Figure~\ref{fig:dataset_splits} summarize the per-source image counts from raw scan through final stratified splits, yielding \textbf{14,592 unique annotated images} (\code{11,675} train / \code{1,460} val / \code{1,457} test).
 
-\begin{table}[htbp]
+\begin{table}[!htb]
 \centering
 \caption{Per-Source Dataset Breakdown and Stratified 80/10/10 Splits (\code{merge_summary_v2.md})}
 \label{tab:sources_v2}
@@ -59,6 +59,14 @@ Table~\ref{tab:sources_v2} summarizes the per-source image counts from raw scan 
 \end{singlespacing}
 \end{table}
 
+\begin{figure}[!htb]
+  \centering
+  \includegraphics[width=0.92\textwidth]{fig_3_1_dataset_splits.png}
+  \caption{Per-Source Stratified Train, Validation, and Test Split Distribution Across All 6 Curated Sources}
+  \label{fig:dataset_splits}
+\end{figure}
+\FloatBarrier
+
 \section{2-Teacher Bidirectional Cross-Dataset Pseudo-Labeling}
 Because no single source annotates all 10 canonical classes, training directly on the raw merge creates false negative gradients whenever an unannotated object appears in a source image (e.g., an unannotated \code{face} in \code{masters_lab_ppe} or an unannotated \code{apron_coat} in \code{kaggle_ppe_v1}). To bridge these missing labels without contaminating evaluation metrics, \code{01_dataset/scripts/pseudo_label_bridge.py} executed a \textbf{train-only bidirectional 2-teacher pipeline} on the RTX~3050:
 
@@ -67,9 +75,9 @@ Because no single source annotates all 10 canonical classes, training directly o
   \item \textbf{Teacher B (\code{teacher_b_apron.pt}):} \code{yolo26n.pt} trained for 15 epochs on the combined lab/apron training splits (\code{ppe_by_laboratory} + \code{ppe_detection_ua} + \code{masters_lab_ppe}), achieving \textbf{0.977 validation AP@0.5} (0.921 precision, 0.948 recall) on \code{apron_coat}. Teacher~B then projected missing \code{apron_coat} boxes ($\text{conf} \ge 0.65$, $\text{IoU} < 0.45$) onto 1,730 \code{sh17}, \code{ppe_welding}, and \code{kaggle_ppe_v1} training images.
 \end{itemize}
 
-Validation and test splits were \textbf{never modified}. In total, \textbf{7,089 high-confidence pseudo-labels} were appended across the training split (Table~\ref{tab:class_dist_v2} and Table~\ref{tab:pseudo_by_target}), raising total corpus instances from 80,943 to 88,032. Final automated integrity checks confirmed \textbf{0 image/label pairing mismatches}, \textbf{0 out-of-range class IDs}, and \textbf{0 out-of-bounds coordinates}.
+Validation and test splits were \textbf{never modified}. In total, \textbf{7,089 high-confidence pseudo-labels} were appended across the training split (Table~\ref{tab:class_dist_v2}, Figure~\ref{fig:pseudo_bar}, and Table~\ref{tab:pseudo_by_target}), raising total corpus instances from 80,943 to 88,032. Representative ground-truth samples across all 6 sources are illustrated in Figure~\ref{fig:dataset_samples}. Final automated integrity checks confirmed \textbf{0 image/label pairing mismatches}, \textbf{0 out-of-range class IDs}, and \textbf{0 out-of-bounds coordinates}.
 
-\begin{table}[htbp]
+\begin{table}[!htb]
 \centering
 \caption{Canonical 10-Class Instance Counts Before vs. After 2-Teacher Pseudo-Labeling}
 \label{tab:class_dist_v2}
@@ -96,7 +104,15 @@ Validation and test splits were \textbf{never modified}. In total, \textbf{7,089
 \end{singlespacing}
 \end{table}
 
-\begin{table}[htbp]
+\begin{figure}[!htb]
+  \centering
+  \includegraphics[width=0.92\textwidth]{fig_3_2_pseudo_labeling.png}
+  \caption{Canonical 10-Class Instance Distribution Before vs. After Train-Only 2-Teacher Pseudo-Labeling}
+  \label{fig:pseudo_bar}
+\end{figure}
+\FloatBarrier
+
+\begin{table}[!htb]
 \centering
 \caption{Bidirectional 2-Teacher Pseudo-Labeling Breakdown by Target Dataset (Train Split Only)}
 \label{tab:pseudo_by_target}
@@ -115,3 +131,11 @@ Validation and test splits were \textbf{never modified}. In total, \textbf{7,089
 \end{tabularx}
 \end{singlespacing}
 \end{table}
+
+\begin{figure}[!htb]
+  \centering
+  \includegraphics[width=0.96\textwidth]{fig_3_3_dataset_samples.png}
+  \caption{Representative Held-Out Test Images Across All 6 Sources with Canonical Ground-Truth Labels}
+  \label{fig:dataset_samples}
+\end{figure}
+\FloatBarrier

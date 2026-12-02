@@ -77,7 +77,7 @@ Figures~\ref{fig:v2_results}--\ref{fig:v2_curves} present the training/validatio
   \label{fig:v2_cm}
 \end{figure}
 
-\begin{figure}[htbp]
+\begin{figure}[!htb]
   \centering
   \begin{subfigure}[b]{0.48\textwidth}
     \includegraphics[width=\textwidth]{BoxPR_curve.png}
@@ -91,6 +91,14 @@ Figures~\ref{fig:v2_results}--\ref{fig:v2_curves} present the training/validatio
   \caption{Model~1~v2 Held-Out Test Precision-Recall and F1-Confidence Curves}
   \label{fig:v2_curves}
 \end{figure}
+
+\begin{figure}[!htb]
+  \centering
+  \includegraphics[width=0.92\textwidth]{fig_6_4_per_class_metrics.png}
+  \caption{Per-Class Held-Out Test AP@0.5 and F1 Comparison Across All 10 Canonical Classes}
+  \label{fig:v2_per_class_bar}
+\end{figure}
+\FloatBarrier
 
 \section{Error and Failure Analysis}
 Inspecting the confusion matrix (Figure~\ref{fig:v2_cm}) and per-class recall reveals three concrete error modes and how the system mitigates them:
@@ -128,7 +136,7 @@ At 63.50\,FPS (FP32) and 56.76\,FPS (FP16, 71.3\,MB peak tensor VRAM), Model~1~v
 \section{Temporal Hysteresis Ablation and Live E2E Verification}
 To quantify alert-storm suppression prior to the v2 checkpoint upgrade, a deterministic 600-frame (5.0\,FPS, 120\,s) ablation study (\code{ablation_summary.md}) with camera jitter and simulated 1-frame occlusions every 10 frames was executed on the v1 checkpoint (Table~\ref{tab:ablation_v1}). Config~3 (ByteTrack + Anatomical IoA + 2.0\,s 75\% Hysteresis + 60\,s Cooldown) reduced total emitted alerts by \textbf{98.24\%} (from 2,616 raw alerts to 46) at 48.04\,ms mean latency.
 
-\begin{table}[htbp]
+\begin{table}[!htb]
 \centering
 \caption{Temporal Hysteresis and Anatomical IoA Ablation Study (v1 Checkpoint, 600 Frames)}
 \label{tab:ablation_v1}
@@ -145,6 +153,14 @@ Config 2: ByteTrack + 15-frame counter & 338 & 334 & 87.08\% & 47.39\,ms \\
 \end{tabularx}
 \end{singlespacing}
 \end{table}
+
+\begin{figure}[!htb]
+  \centering
+  \includegraphics[width=0.86\textwidth]{fig_6_5_ablation_reduction.png}
+  \caption{Alert Storm Reduction Across Ablation Configurations (98.24\% Total Alert Reduction)}
+  \label{fig:ablation_bar}
+\end{figure}
+\FloatBarrier
 
 In the live end-to-end integration test (\code{e2e_integration_summary.md}), all 9/9 checks passed at \textbf{5.00\,FPS} capped throughput, \textbf{50.92\,ms} mean inference latency, and \textbf{528.9\,MB} NVML system GPU VRAM (well under the 1.5\,GB budget). Following the v2 10-class and deployment upgrades, all \textbf{25/25 automated unit tests} (9/9 API tests including bulk triage and delete/clear, 13/13 edge pipeline tests including waist-up visibility gating and relaxed \code{apron_coat} overlap, and 3/3 cloud WebSocket ingest tests) and the production React/Vite build (\code{npm run build}) passed with zero errors.
 

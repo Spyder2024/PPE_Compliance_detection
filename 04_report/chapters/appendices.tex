@@ -1,11 +1,12 @@
 % ============================================================================
-% APPENDICES (ROMAN CAPITALS, LISTED IN TOC, NUMBERED I.1, II.1, III.1)
+% APPENDICES A1, A2, A3 (AFTER REFERENCES, LISTED IN TOC AS A1, A2, A3)
 % ============================================================================
 \appendix
-\renewcommand{\thechapter}{\Roman{chapter}}
-\renewcommand{\thesection}{\Roman{chapter}.\arabic{section}}
-\renewcommand{\thetable}{\Roman{chapter}.\arabic{table}}
-\renewcommand{\thefigure}{\Roman{chapter}.\arabic{figure}}
+\setcounter{chapter}{0}
+\renewcommand{\thechapter}{A\arabic{chapter}}
+\renewcommand{\thesection}{A\arabic{chapter}.\arabic{section}}
+\renewcommand{\thetable}{A\arabic{chapter}.\arabic{table}}
+\renewcommand{\thefigure}{A\arabic{chapter}.\arabic{figure}}
 
 \titleformat{\chapter}[display]
   {\centering\fontsize{18}{22}\selectfont\bfseries}

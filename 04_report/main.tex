@@ -18,19 +18,24 @@
 \exhyphenpenalty=5000
 \sloppy
 
+% Align float-only pages at the top instead of vertically centered in whitespace
+\makeatletter
+\setlength{\@fptop}{0pt}
+\makeatother
+
 % --- Pagination: Plain (Bottom-Centre Only, Zero Running Headers) ---
 \pagestyle{plain}
 
-% --- Titlesec: Exact Chapter / Section / Subsection Geometry ---
+% --- Titlesec: Compact Front-Matter Headings First; 75mm Drop Enabled at Chapter 1 ---
 \usepackage{titlesec}
 \assignpagestyle{\chapter}{empty}
 
 \titleformat{\chapter}[display]
-  {\centering\fontsize{18}{22}\selectfont\bfseries}
+  {\centering\fontsize{14}{18}\selectfont\bfseries}
   {Chapter \thechapter}
-  {25mm}
-  {\fontsize{18}{22}\selectfont\bfseries}
-\titlespacing*{\chapter}{0pt}{50mm}{25mm}
+  {8mm}
+  {\fontsize{14}{18}\selectfont\bfseries}
+\titlespacing*{\chapter}{0pt}{0pt}{10mm}
 
 \titleformat{\section}
   {\raggedright\fontsize{16}{20}\selectfont\bfseries}
@@ -49,7 +54,7 @@
 \setcounter{secnumdepth}{2}
 \setcounter{tocdepth}{2}
 
-% --- Tables, Figures, Captions (11pt, Single Spacing) ---
+% --- Tables, Figures, Captions (11pt, Single Spacing) & Float Barriers ---
 \usepackage{graphicx}
 \usepackage{booktabs}
 \usepackage{longtable}
@@ -57,6 +62,7 @@
 \usepackage{tabularx}
 \usepackage{multirow}
 \usepackage{float}
+\usepackage{placeins}
 \usepackage{amsmath}
 \usepackage{caption}
 \usepackage{subcaption}
@@ -77,7 +83,7 @@
 \usepackage{cite}
 \usepackage[hidelinks]{hyperref}
 
-\graphicspath{{../02_model_training/reports/plots_v2/}{assets/}}
+\graphicspath{{../02_model_training/reports/plots_v2/}{assets/}{assets/figures/}}
 
 \lstset{
   basicstyle=\ttfamily\fontsize{9.5}{11.5}\selectfont,
@@ -91,58 +97,61 @@
   xrightmargin=4pt
 }
 
-% Helper for clean wrapping inline identifiers/paths
 \newcommand{\code}[1]{\nolinkurl{#1}}
 
-% Rename TOC/LOT/LOF/References titles to COEP exact conventions
-\renewcommand{\contentsname}{\centering\fontsize{14}{18}\selectfont\bfseries CONTENTS}
-\renewcommand{\listtablename}{\centering\fontsize{14}{18}\selectfont\bfseries LIST OF TABLES}
-\renewcommand{\listfigurename}{\centering\fontsize{14}{18}\selectfont\bfseries LIST OF FIGURES}
+% Clean COEP front-matter TOC/LOT/LOF headings
+\renewcommand{\contentsname}{CONTENTS}
+\renewcommand{\listtablename}{LIST OF TABLES}
+\renewcommand{\listfigurename}{LIST OF FIGURES}
 \renewcommand{\bibname}{REFERENCES}
 
 \begin{document}
 
 % ============================================================================
-% 1. COVER PAGE (UNNUMBERED)
+% 1. COVER PAGE (100% PAGE 1, UNNUMBERED)
 % ============================================================================
 \begin{titlepage}
 \thispagestyle{empty}
 \centering
-\vspace*{0.5cm}
+\vspace*{0.2cm}
 
 {\fontsize{16}{21}\selectfont\bfseries
-Real-Time Manufacturing Lab PPE Compliance Monitoring via Edge Object Tracking and Visibility-Gated Spatial-Temporal Analytics\par}
+Real-Time PPE Compliance Monitoring Using Object Tracking and Visibility-Aware Video Analytics\par}
 
-\vspace{4\baselineskip}
+\vspace{1.8\baselineskip}
 
 {\fontsize{12}{16}\selectfont\bfseries\itshape
 A Project Report Submitted in Partial Fulfillment of the Requirements for the Award of the Degree of\par}
 
-\vspace{0.5cm}
+\vspace{0.35cm}
 {\fontsize{14}{18}\selectfont\bfseries
 Bachelor of Technology in Robotics and Artificial Intelligence\par}
 
-\vspace{0.6cm}
+\vspace{0.45cm}
 {\fontsize{12}{16}\selectfont\itshape by\par}
 
-\vspace{0.4cm}
-{\fontsize{14}{19}\selectfont\bfseries
-More Kshitij (MIS -- 612302037)\\
-Patadiya Vishesh (MIS -- 612302042)\\
-Tanpure Anushka (MIS -- 612302062)\\
-Waghchaure Saraswati (MIS -- 612302067)\par}
-
-\vspace{1.0cm}
-\includegraphics[width=3.2cm]{assets/coep_logo.png}
+\vspace{0.3cm}
+\begin{singlespacing}
+{\fontsize{13}{17}\selectfont\bfseries
+\begin{tabular}{ll}
+More Kshitij & MIS--612302037 \\
+Patadiya Vishesh & MIS--612302042 \\
+Tanpure Anushka & MIS--612302062 \\
+Waghchaure Saraswati & MIS--612302067 \\
+\end{tabular}\par}
+\end{singlespacing}
 
 \vspace{0.8cm}
+\includegraphics[width=2.9cm]{assets/coep_logo.png}
+
+\vspace{0.7cm}
 {\fontsize{14}{18}\selectfont\bfseries
 Department of Mechanical Engineering\par}
-\vspace{0.2cm}
-{\fontsize{18}{22}\selectfont\bfseries
+\vspace{0.15cm}
+{\fontsize{17}{21}\selectfont\bfseries
 COEP TECHNOLOGICAL UNIVERSITY, PUNE\par}
-\vspace{0.2cm}
-{\fontsize{14}{18}\selectfont\bfseries
+\vspace{0.15cm}
+{\fontsize{13}{17}\selectfont\bfseries
 Shivaji Nagar, Pune -- 411005, Maharashtra\par}
 
 \vfill
@@ -150,51 +159,55 @@ Shivaji Nagar, Pune -- 411005, Maharashtra\par}
 \end{titlepage}
 
 % ============================================================================
-% 2. INSIDE COVER PAGE (UNNUMBERED)
+% 2. INSIDE COVER PAGE (100% PAGE 2, UNNUMBERED)
 % ============================================================================
 \begin{titlepage}
 \thispagestyle{empty}
 \centering
-\vspace*{0.3cm}
+\vspace*{0.1cm}
 
 {\fontsize{16}{21}\selectfont\bfseries
-Real-Time Manufacturing Lab PPE Compliance Monitoring via Edge Object Tracking and Visibility-Gated Spatial-Temporal Analytics\par}
+Real-Time PPE Compliance Monitoring Using Object Tracking and Visibility-Aware Video Analytics\par}
 
-\vspace{2.5\baselineskip}
+\vspace{1.3\baselineskip}
 
 {\fontsize{12}{16}\selectfont\bfseries\itshape
 A Project Report Submitted in Partial Fulfillment of the Requirements for the Award of the Degree of\par}
 
-\vspace{0.4cm}
+\vspace{0.3cm}
 {\fontsize{14}{18}\selectfont\bfseries
 Bachelor of Technology in Robotics and Artificial Intelligence\par}
 
-\vspace{0.5cm}
+\vspace{0.35cm}
 {\fontsize{12}{16}\selectfont\itshape by\par}
 
-\vspace{0.3cm}
-{\fontsize{14}{18}\selectfont\bfseries
-More Kshitij (MIS -- 612302037)\\
-Patadiya Vishesh (MIS -- 612302042)\\
-Tanpure Anushka (MIS -- 612302062)\\
-Waghchaure Saraswati (MIS -- 612302067)\par}
+\vspace{0.25cm}
+\begin{singlespacing}
+{\fontsize{13}{17}\selectfont\bfseries
+\begin{tabular}{ll}
+More Kshitij & MIS--612302037 \\
+Patadiya Vishesh & MIS--612302042 \\
+Tanpure Anushka & MIS--612302062 \\
+Waghchaure Saraswati & MIS--612302067 \\
+\end{tabular}\par}
+\end{singlespacing}
 
-\vspace{0.6cm}
+\vspace{0.45cm}
 {\fontsize{12}{16}\selectfont\itshape Under the Guidance of\par}
-\vspace{0.2cm}
+\vspace{0.15cm}
 {\fontsize{14}{18}\selectfont\bfseries Dr. S. S. Mohite\par}
 
-\vspace{0.8cm}
-\includegraphics[width=3.2cm]{assets/coep_logo.png}
-
 \vspace{0.6cm}
+\includegraphics[width=2.8cm]{assets/coep_logo.png}
+
+\vspace{0.55cm}
 {\fontsize{14}{18}\selectfont\bfseries
 Department of Mechanical Engineering\par}
-\vspace{0.2cm}
-{\fontsize{18}{22}\selectfont\bfseries
+\vspace{0.15cm}
+{\fontsize{17}{21}\selectfont\bfseries
 COEP TECHNOLOGICAL UNIVERSITY, PUNE\par}
-\vspace{0.2cm}
-{\fontsize{14}{18}\selectfont\bfseries
+\vspace{0.15cm}
+{\fontsize{13}{17}\selectfont\bfseries
 Shivaji Nagar, Pune -- 411005, Maharashtra\par}
 
 \vfill
@@ -215,16 +228,16 @@ Shivaji Nagar, Pune -- 411005, Maharashtra\par}
 \begin{center}
 {\fontsize{14}{18}\selectfont\bfseries DECLARATION\par}
 \end{center}
-\vspace{0.6cm}
+\vspace{0.5cm}
 
 \noindent We certify and declare that this written submission represents our ideas in our own words and, where others' ideas or words have been included, we have adequately cited and referenced the original sources. We also declare that we have adhered to all principles of academic honesty and integrity and have not misrepresented, fabricated, or falsified any idea, data, fact, or source in our submission.
 
-\noindent We understand that any violation of the above will be cause for disciplinary action by the University and can also evoke penal action from the sources which have thus not been properly cited or from whom proper permission has not been taken when needed. We further declare that the work presented in this B.Tech project report entitled \textbf{``Real-Time Manufacturing Lab PPE Compliance Monitoring via Edge Object Tracking and Visibility-Gated Spatial-Temporal Analytics''} has not been submitted previously for the award of any other degree or diploma at any university or institution.
+\noindent We understand that any violation of the above will be cause for disciplinary action by the University and can also evoke penal action from the sources which have thus not been properly cited or from whom proper permission has not been taken when needed. We further declare that the work presented in this B.Tech project report entitled \textbf{``Real-Time PPE Compliance Monitoring Using Object Tracking and Visibility-Aware Video Analytics''} has not been submitted previously for the award of any other degree or diploma at any university or institution.
 
-\vspace{1.2cm}
+\vspace{1.0cm}
 \noindent\textbf{Place:} Pune \hfill \textbf{Date:} \rule{3.5cm}{0.4pt}
 
-\vspace{1.2cm}
+\vspace{1.0cm}
 \begin{singlespacing}
 \noindent
 \begin{tabularx}{\textwidth}{>{\raggedright\arraybackslash}p{4.8cm} >{\raggedright\arraybackslash}p{3.5cm} >{\raggedright\arraybackslash}X}
@@ -247,25 +260,25 @@ Waghchaure Saraswati & 612302067 & \\[0.25cm]
 \begin{center}
 \includegraphics[width=2.8cm]{assets/coep_logo.png}\\[0.35cm]
 {\fontsize{14}{18}\selectfont\bfseries COEP TECHNOLOGICAL UNIVERSITY, PUNE}\\[0.15cm]
-{\fontsize{12}{16}\selectfont\bfseries Department of Mechanical Engineering}\\[0.5cm]
+{\fontsize{12}{16}\selectfont\bfseries Department of Mechanical Engineering}\\[0.45cm]
 {\fontsize{14}{18}\selectfont\bfseries CERTIFICATE\par}
 \end{center}
-\vspace{0.4cm}
+\vspace{0.35cm}
 
-\noindent This is to certify that the 6-credit Final-Year B.Tech Project Report entitled \textbf{``Real-Time Manufacturing Lab PPE Compliance Monitoring via Edge Object Tracking and Visibility-Gated Spatial-Temporal Analytics''} submitted by:
+\noindent This is to certify that the 6-credit Final-Year B.Tech Project Report entitled \textbf{``Real-Time PPE Compliance Monitoring Using Object Tracking and Visibility-Aware Video Analytics''} submitted by:
 
 \begin{center}
 \begin{singlespacing}
 \begin{tabular}{ll}
-More Kshitij (MIS -- 612302037) & Patadiya Vishesh (MIS -- 612302042) \\
-Tanpure Anushka (MIS -- 612302062) & Waghchaure Saraswati (MIS -- 612302067) \\
+More Kshitij (MIS--612302037) & Patadiya Vishesh (MIS--612302042) \\
+Tanpure Anushka (MIS--612302062) & Waghchaure Saraswati (MIS--612302067) \\
 \end{tabular}
 \end{singlespacing}
 \end{center}
 
 \noindent in partial fulfillment of the requirements for the award of the degree of \textbf{Bachelor of Technology in Robotics and Artificial Intelligence} at \textbf{COEP Technological University, Pune}, is a record of bonafide work carried out by them under my guidance and supervision during the academic year 2025--2026.
 
-\vspace{2.0cm}
+\vspace{1.8cm}
 \begin{singlespacing}
 \noindent
 \begin{tabularx}{\textwidth}{>{\raggedright\arraybackslash}X >{\raggedright\arraybackslash}X}
@@ -277,7 +290,7 @@ COEP Technological University, Pune & \\
 \end{tabularx}
 \end{singlespacing}
 
-\vspace{1.2cm}
+\vspace{1.0cm}
 \noindent\textbf{Place:} Pune \hfill \textbf{Date:} \rule{3.5cm}{0.4pt}
 
 % ============================================================================
@@ -288,17 +301,17 @@ COEP Technological University, Pune & \\
 \begin{center}
 {\fontsize{14}{18}\selectfont\bfseries APPROVAL SHEET\par}
 \end{center}
-\vspace{0.6cm}
+\vspace{0.5cm}
 
-\noindent This project report entitled \textbf{``Real-Time Manufacturing Lab PPE Compliance Monitoring via Edge Object Tracking and Visibility-Gated Spatial-Temporal Analytics''} by \textbf{More Kshitij (612302037)}, \textbf{Patadiya Vishesh (612302042)}, \textbf{Tanpure Anushka (612302062)}, and \textbf{Waghchaure Saraswati (612302067)} is approved for the award of the degree of \textbf{Bachelor of Technology in Robotics and Artificial Intelligence} from \textbf{COEP Technological University, Pune}.
+\noindent This project report entitled \textbf{``Real-Time PPE Compliance Monitoring Using Object Tracking and Visibility-Aware Video Analytics''} by \textbf{More Kshitij (612302037)}, \textbf{Patadiya Vishesh (612302042)}, \textbf{Tanpure Anushka (612302062)}, and \textbf{Waghchaure Saraswati (612302067)} is approved for the award of the degree of \textbf{Bachelor of Technology in Robotics and Artificial Intelligence} from \textbf{COEP Technological University, Pune}.
 
-\vspace{1.6cm}
+\vspace{1.5cm}
 \begin{singlespacing}
 \noindent
 \begin{tabularx}{\textwidth}{>{\raggedright\arraybackslash}X >{\raggedright\arraybackslash}X}
 \textbf{Examiners:} & \\[1.0cm]
 1. \rule{5.0cm}{0.4pt} & 2. \rule{5.0cm}{0.4pt} \\
-Internal Examiner & External Examiner \\[1.6cm]
+Internal Examiner & External Examiner \\[1.5cm]
 \textbf{Guide:} & \textbf{Head of Department:} \\[1.0cm]
 \rule{5.4cm}{0.4pt} & \rule{5.4cm}{0.4pt} \\
 Dr. S. S. Mohite & Department of Mechanical Engineering \\
@@ -306,31 +319,39 @@ Department of Mechanical Engineering & COEP Technological University, Pune \\
 \end{tabularx}
 \end{singlespacing}
 
-\vspace{1.6cm}
+\vspace{1.5cm}
 \noindent\textbf{Place:} Pune \hfill \textbf{Date:} \rule{3.5cm}{0.4pt}
 
 % ============================================================================
-% 6. ACKNOWLEDGEMENT (MAX 1 PAGE)
+% 6. ACKNOWLEDGEMENT (MAX 1 PAGE, STACKED AUTHOR NAMES)
 % ============================================================================
 \clearpage
 \thispagestyle{plain}
+\addtocontents{toc}{\protect\noindent\textbf{Title}\hfill\textbf{Page}\par\vspace{4pt}}
 \addcontentsline{toc}{chapter}{Acknowledgement}
 \begin{center}
 {\fontsize{14}{18}\selectfont\bfseries ACKNOWLEDGEMENT\par}
 \end{center}
-\vspace{0.4cm}
+\vspace{0.35cm}
 
-We take this opportunity to express our deepest gratitude to our project guide, \textbf{Dr. S. S. Mohite}, Department of Mechanical Engineering, COEP Technological University, Pune, for his continuous encouragement, structured engineering reviews, and insightful guidance throughout both semesters of this 6-credit Final-Year B.Tech capstone project. His insistence on real-world laboratory deployability, privacy-preserving design, and empirical verification directly guided the evolution of this project from an initial dual-track prototype into a complete edge and cloud safety monitoring framework.
+We express our deepest gratitude to our project guide, \textbf{Dr. S. S. Mohite}, Department of Mechanical Engineering, COEP Technological University, Pune, for his continuous encouragement, structured engineering reviews, and insightful guidance throughout both semesters of this Final-Year B.Tech capstone project. His emphasis on laboratory deployability, privacy-preserving design, and empirical verification shaped the transition from early prototypes to a complete real-time compliance system.
 
-We are sincerely grateful to the Head of the Department of Mechanical Engineering and the faculty coordinators of the Bachelor of Technology in Robotics and Artificial Intelligence program for providing institutional support, workshop safety context, and constructive evaluations during mid-semester and end-semester reviews.
+We are sincerely grateful to the Head of the Department of Mechanical Engineering and the faculty coordinators of the Robotics and Artificial Intelligence program for providing institutional support, workshop safety context, and constructive evaluations. We also acknowledge the open-source communities behind Ultralytics YOLO, ByteTrack, PyTorch, OpenCV, FastAPI, SQLite, React, and MediaMTX, as well as the curators of the public industrial and laboratory safety datasets that enabled reproducible benchmarking. Finally, we thank our families and peers for their steady support.
 
-We also acknowledge the open-source research communities behind Ultralytics YOLO, ByteTrack, PyTorch, OpenCV, FastAPI, SQLite, React, and MediaMTX, as well as the curators of the public industrial and laboratory safety datasets (SH17, PPE by Laboratory, PPE Detection UA, PPE-Welding, Masters Lab PPE, and Kaggle PPE Detection v1) that enabled reproducible benchmarking. Finally, we thank our families and peers for their steady support throughout the project lifecycle.
+\vspace{0.6cm}
+\begin{singlespacing}
+\noindent More Kshitij\\
+Patadiya Vishesh\\
+Tanpure Anushka\\
+Waghchaure Saraswati
 
-\vspace{0.8cm}
-\noindent\textbf{More Kshitij, Patadiya Vishesh, Tanpure Anushka, and Waghchaure Saraswati}
+\vspace{0.6cm}
+\noindent\textbf{Date:} \rule{3.5cm}{0.4pt}\\
+\textbf{Place:} Pune
+\end{singlespacing}
 
 % ============================================================================
-% 7. ABSTRACT (STRICTLY 1 PAGE, 220-280 WORDS + KEYWORDS)
+% 7. ABSTRACT (STRICTLY 1 PAGE, 230-280 WORDS + OBJECTIVE + CONCLUSION + KEYWORDS)
 % ============================================================================
 \clearpage
 \thispagestyle{plain}
@@ -338,29 +359,34 @@ We also acknowledge the open-source research communities behind Ultralytics YOLO
 \begin{center}
 {\fontsize{14}{18}\selectfont\bfseries ABSTRACT\par}
 \end{center}
+\vspace{0.25cm}
+
+University and industrial manufacturing laboratories require continuous verification of Personal Protective Equipment (PPE) across machining and welding bays, where manual line-of-sight supervision does not scale and naive frame-level detectors suffer from alert storms, waist-up false shoe alarms, and campus privacy risks. The primary objective of this project is to design, implement, and verify a privacy-preserving, real-time PPE compliance monitoring framework combining 10-class edge object tracking, visibility-aware spatial-temporal analytics, an audited FastAPI and React operations console, and dual local-workstation and cloud-bridged deployment.
+
+Six heterogeneous PPE datasets were unified into a 10-class visibility-gated taxonomy---four anatomical anchors (\code{person}, \code{face}, \code{hands}, \code{foot}) and six PPE classes (\code{safety_glasses}, \code{apron_coat}, \code{gloves}, \code{safety_shoes}, \code{welding_helmet}, \code{earmuffs})---using polygon-to-box sanitization, SHA-256 deduplication, and train-only 2-teacher bidirectional pseudo-labeling (+7,089 boxes), yielding 14,592 unique images. Trained on this corpus, the YOLO26s detector achieves \textbf{0.7004 mAP@0.5} and \textbf{0.5001 mAP@0.5:0.95} (0.9150 AP@0.5 on \code{apron_coat}, 0.9049 on \code{welding_helmet}, 0.8550 on \code{gloves}) at \textbf{63.50\,FPS (FP32)} and \textbf{56.76\,FPS (FP16, 71.3\,MB VRAM)} on an NVIDIA RTX~3050. Paired with ByteTrack, frame-edge visibility gating, expanded torso overlap, and 2.0\,s (75\%) hysteresis, the engine cuts transient alert storms by \textbf{98.24\%} while enforcing pre-write Gaussian face blur, SQLite WAL persistence, and 48-hour retention.
+
+Overall, the system demonstrates reliable, privacy-compliant operation ready for supervised laboratory pilots on commodity RTX~3050 hardware, with immediate future directions targeting campus-specific fine-tuning on live workshop footage, TensorRT FP16 acceleration, and asynchronous Vision-Language Model verification for borderline small-object alerts.
+
 \vspace{0.3cm}
-
-University and industrial manufacturing laboratories---spanning CNC turning cells, milling stations, and welding bays---require continuous verification of Personal Protective Equipment (PPE) to protect operators from flying chips, optical arc radiation, and impact hazards. Manual supervision does not scale across concurrent bays, whereas naive frame-level object detectors suffer from alert storms under single-frame occlusion, false non-compliance alarms on waist-up camera crops, and institutional privacy risks when storing identifiable faces.
-
-This report presents a production-ready, privacy-preserving \textbf{Real-Time Manufacturing Lab PPE Compliance System} engineered for commodity edge hardware (Windows~11, NVIDIA RTX~3050 6\,GB GPU) and cloud-bridged classrooms. Evolving from mid-semester prototypes, the system introduces a unified \textbf{10-class Visibility-Gated Canonical Taxonomy} separating four anatomical visibility anchors (\code{person}, \code{face}, \code{hands}, \code{foot}) from six manufacturing PPE classes (\code{safety_glasses}, \code{apron_coat}, \code{gloves}, \code{safety_shoes}, \code{welding_helmet}, \code{earmuffs}). Six heterogeneous sources are sanitized via polygon-to-box conversion, SHA-256 deduplication, and train-only \textbf{2-Teacher Bidirectional Pseudo-Labeling} (+7,089 boxes), producing 14,592 unique images.
-
-The trained YOLO26s detector achieves \textbf{0.7004 mAP@0.5} and \textbf{0.5001 mAP@0.5:0.95} (0.9150 AP@0.5 on \code{apron_coat}, 0.9049 on \code{welding_helmet}, 0.8550 on \code{gloves}) at \textbf{63.50\,FPS (FP32)} and \textbf{56.76\,FPS (FP16, 71.3\,MB VRAM)}. Combined with ByteTrack, frame-edge visibility gating, expanded torso overlap, and 2.0\,s (75\%) sliding-window hysteresis, the engine cuts transient alert storms by \textbf{98.24\%} (v1 ablation). Privacy-by-design is enforced via anonymous \code{Track_ID}s, pre-write Gaussian face blur, SQLite WAL persistence, \code{X-API-Key} authentication, 48-hour evidence TTL, and a zero-ML React Command Center supporting local and zero-GPU cloud capture modes.
-
-\vspace{0.4cm}
-\noindent\textbf{Keywords:} Personal Protective Equipment (PPE), Edge Computer Vision, YOLO26, ByteTrack, Visibility-Gated Compliance, Temporal Hysteresis, Privacy-by-Design, FastAPI SQLite WAL.
+\noindent\textbf{Keywords:} Personal Protective Equipment (PPE), Edge Computer Vision, YOLO26, ByteTrack, Visibility-Aware Compliance, Temporal Hysteresis, Privacy-by-Design, FastAPI SQLite WAL.
 
 % ============================================================================
-% 8. CONTENTS, 9. LIST OF TABLES, 10. LIST OF FIGURES
+% 8. CONTENTS, 9. LIST OF TABLES, 10. LIST OF FIGURES (COMPACT TOP MARGIN + HEADERS)
 % ============================================================================
 \clearpage
+\thispagestyle{plain}
 \tableofcontents
 
 \clearpage
+\thispagestyle{plain}
 \addcontentsline{toc}{chapter}{List of Tables}
+\addtocontents{lot}{\protect\noindent\textbf{Table}\hspace{1.2em}\textbf{Title}\hfill\textbf{Page}\par\vspace{4pt}}
 \listoftables
 
 \clearpage
+\thispagestyle{plain}
 \addcontentsline{toc}{chapter}{List of Figures}
+\addtocontents{lof}{\protect\noindent\textbf{Figure}\hspace{1.2em}\textbf{Title}\hfill\textbf{Page}\par\vspace{4pt}}
 \listoffigures
 
 % ============================================================================
@@ -372,7 +398,7 @@ The trained YOLO26s detector achieves \textbf{0.7004 mAP@0.5} and \textbf{0.5001
 \begin{center}
 {\fontsize{14}{18}\selectfont\bfseries LIST OF SYMBOLS AND ABBREVIATIONS\par}
 \end{center}
-\vspace{0.3cm}
+\vspace{0.25cm}
 
 \noindent\textbf{Mathematical Symbols}
 \begin{singlespacing}
@@ -399,7 +425,7 @@ $\mathbb{I}[\cdot]$ & Binary indicator function returning $1$ if condition holds
 \end{longtable}
 \end{singlespacing}
 
-\vspace{0.4cm}
+\vspace{0.3cm}
 \noindent\textbf{Technical Abbreviations}
 \begin{singlespacing}
 \fontsize{11}{13}\selectfont
@@ -433,11 +459,18 @@ WSS & WebSocket Secure \\
 \end{singlespacing}
 
 % ============================================================================
-% BODY MATTER (ARABIC NUMERALS, SUPPRESSED ON FIRST PAGE OF EVERY CHAPTER)
+% BODY MATTER (ARABIC NUMERALS; 75MM CHAPTER DROP ENABLED FOR CH. 1--7 ONLY)
 % ============================================================================
 \clearpage
 \pagenumbering{arabic}
 \setcounter{page}{1}
+
+\titleformat{\chapter}[display]
+  {\centering\fontsize{18}{22}\selectfont\bfseries}
+  {Chapter \thechapter}
+  {25mm}
+  {\fontsize{18}{22}\selectfont\bfseries}
+\titlespacing*{\chapter}{0pt}{50mm}{25mm}
 
 \input{chapters/ch1_intro}
 \input{chapters/ch2_literature}
@@ -446,10 +479,9 @@ WSS & WebSocket Secure \\
 \input{chapters/ch5_implementation}
 \input{chapters/ch6_results}
 \input{chapters/ch7_conclusions}
-\input{chapters/appendices}
 
 % ============================================================================
-% REFERENCES (ALPHABETICAL BY FIRST AUTHOR, SINGLE-SPACED, LEFT-JUSTIFIED)
+% REFERENCES (BEFORE APPENDICES; ALPHABETICAL, SINGLE-SPACED, LEFT-JUSTIFIED)
 % ============================================================================
 \clearpage
 \thispagestyle{plain}
@@ -461,9 +493,16 @@ WSS & WebSocket Secure \\
 
 \begin{singlespacing}
 \raggedright
+\begingroup
 \renewcommand{\chapter}[2]{}
 \bibliographystyle{plain}
 \bibliography{references}
+\endgroup
 \end{singlespacing}
+
+% ============================================================================
+% APPENDICES A1, A2, A3 (AFTER REFERENCES)
+% ============================================================================
+\input{chapters/appendices}
 
 \end{document}

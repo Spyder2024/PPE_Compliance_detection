@@ -3,7 +3,7 @@
 \section{Hardware and Software Technology Stack}
 All training, benchmarking, and local edge deployment verification were performed on a Windows~11 workstation equipped with an NVIDIA GeForce RTX~3050 Laptop GPU (6\,GB VRAM) inside an isolated CUDA virtual environment (\code{venv_cuda}, Python 3.11.9, PyTorch 2.6.0+cu124). To prevent CUDA context fragmentation, the entire stack enforces a \textbf{single vision runtime} (PyTorch/Ultralytics or exported ONNX/TensorRT FP16) with zero TensorFlow imports and zero synchronous LLM calls on the frame loop. Table~\ref{tab:tech_stack} summarizes each architectural layer.
 
-\begin{table}[htbp]
+\begin{table}[!htb]
 \centering
 \caption{Production Hardware and Software Technology Stack}
 \label{tab:tech_stack}
@@ -23,6 +23,7 @@ Deployment & PowerShell / Docker Compose + Caddy & Local launcher (\code{start_l
 \end{tabularx}
 \end{singlespacing}
 \end{table}
+\FloatBarrier
 
 \section{Edge Vision Worker and Dual Camera Bays}
 The edge worker (\code{03_deployment/edge_worker/src/main.py}) lazy-loads \code{02_model_training/weights/universal_best.pt} (synced byte-for-byte with \code{universal_v2_best.pt}, SHA-256 \code{0de5129fe6ee}, 10 canonical classes) through \code{PPETrackerEngine} (\code{tracker_engine.py}). At startup, the engine logs the exact weights filename, modification timestamp, and \code{model.names}, matches classes strictly by canonical name rather than hardcoded integer IDs, and reports \code{model_name} and \code{num_classes} to \code{GET /health} and \code{POST /api/worker/telemetry}.
@@ -42,8 +43,39 @@ The thin React + TypeScript + Tailwind CSS frontend (\code{03_deployment/fronten
 \begin{itemize}
   \item \textbf{Operations Overview:} Displays live top-bar telemetry (\code{FPS}, \code{INFER}, \code{VRAM}, \code{DB SQLite WAL}, and the active model pill \code{MODEL universal_best.pt} $\cdot$ \code{10 cls}), four KPI cards, an audio/desktop notification control bar (with an offline Web Audio dual-tone chime requiring zero external media), and the two-column Live Lab Camera Bays grid with the on-demand webcam toggle.
   \item \textbf{Incident Triage Feed:} Provides camera/violation/status filtering, full-text \code{Track_ID} search, keyboard shortcuts (\code{J}/\code{K}/\code{Enter}/\code{A}/\code{F}/\code{R}), a blurred evidence lightbox, row and header checkboxes wired to an atomic \textbf{Bulk Action Bar} (\code{POST /api/events/bulk-triage} for Acknowledge, False Positive, Resolve; \code{POST /api/events/delete} for Delete Selected), and a confirmation-gated \textbf{Clear All} button to wipe test incidents prior to a demonstration.
-  \item \textbf{Compliance Analytics \& Audit:} Lazy-loaded Recharts breakdown charts (keeping the initial production JS bundle at 51.55\,kB uncompressed / 13.36\,kB gzipped), deterministic shift audit generation (\code{POST /api/audit/shift-summary}), and formula-safe CSV export (\code{GET /api/export/csv}).
+  \item \textbf{Compliance Analytics \& Audit:} Lazy-loaded Recharts breakdown charts (keeping the initial production JS bundle at 51.80\,kB uncompressed / 13.45\,kB gzipped), deterministic shift audit generation (\code{POST /api/audit/shift-summary}), and formula-safe CSV export (\code{GET /api/export/csv}).
 \end{itemize}
+
+Figures~\ref{fig:ui_overview}--\ref{fig:ui_analytics} show real captures of all three React Command Center views, while Figure~\ref{fig:privacy_overlay} demonstrates a live held-out frame processed through \code{privacy_blur.py} and \code{render_annotated_preview()}.
+
+\begin{figure}[!htb]
+  \centering
+  \includegraphics[width=0.95\textwidth]{fig_5_1_dashboard_overview.png}
+  \caption{React Command Center: Operations Overview Tab with Live Telemetry, Active Model Pill, and Dual Camera Bays}
+  \label{fig:ui_overview}
+\end{figure}
+
+\begin{figure}[!htb]
+  \centering
+  \includegraphics[width=0.95\textwidth]{fig_5_2_incident_triage.png}
+  \caption{React Command Center: Incident Triage Feed with Filters, Blurred Evidence Thumbnails, and Bulk Select/Clear Controls}
+  \label{fig:ui_triage}
+\end{figure}
+
+\begin{figure}[!htb]
+  \centering
+  \includegraphics[width=0.95\textwidth]{fig_5_3_analytics_audit.png}
+  \caption{React Command Center: Compliance Analytics, Recharts Breakdown, and Shift Audit Summary Tab}
+  \label{fig:ui_analytics}
+\end{figure}
+
+\begin{figure}[!htb]
+  \centering
+  \includegraphics[width=0.80\textwidth]{fig_5_4_privacy_blur_overlay.png}
+  \caption{Pre-Write Privacy Blur (\code{51x51} Gaussian) and Live MJPEG Overlay Showing Hazard ROI, Worn PPE Boxes, and Anonymous \code{Track_ID}}
+  \label{fig:privacy_overlay}
+\end{figure}
+\FloatBarrier
 
 \section{Privacy-by-Design, Security and Data Storage Audit}
 Prior to final deployment, a source-level security, privacy, and storage audit (\code{03_deployment/SECURITY_PRIVACY_AUDIT.md}) evaluated all backend routes, edge egress paths, Dockerfiles, and storage queues. All 8 identified findings were remediated and covered by automated unit tests (Table~\ref{tab:sec_audit}).
