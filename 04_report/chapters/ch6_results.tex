@@ -1,0 +1,154 @@
+\chapter{Results and Discussions}
+
+\section{Model Progression: Mid-Semester Baseline vs. End-Semester v1 and v2}
+Model~1~v2 (\code{yolo26s.pt}) was trained for 40 epochs (\code{train_universal_v2_3050.yaml}) on the 14,592-image 10-class corpus using \code{imgsz=640}, \code{batch=16}, \code{amp=True}, \code{cos_lr=True}, \code{close_mosaic=15}, \code{scale=0.5}, \code{fliplr=0.5}, and \code{flipud=0.0} (preserving upright lab framing and small-object fidelity). Table~\ref{tab:model_prog} traces quantitative progression from the mid-semester prototypes through End-Semester v1 (12-class, 4 sources) and End-Semester v2 (10-class, 6 sources).
+
+\begin{table}[htbp]
+\centering
+\caption{Model Progression from Mid-Semester Baselines to End-Semester Model~1~v2}
+\label{tab:model_prog}
+\begin{singlespacing}
+\fontsize{9.5}{11.5}\selectfont
+\setlength{\tabcolsep}{4pt}
+\begin{tabularx}{\textwidth}{>{\raggedright\arraybackslash}p{2.3cm} >{\raggedright\arraybackslash}p{2.7cm} r r r >{\raggedright\arraybackslash}X}
+\toprule
+\textbf{Stage / Model} & \textbf{Dataset Scope} & \textbf{mAP@0.5} & \textbf{mAP@50:95} & \textbf{F1} & \textbf{Status / Notes} \\
+\midrule
+Mid-Sem Accident CNN & Kaggle CCTV (891 imgs) & --- & --- & 0.7300* & Retired (*Acc; 0.8266 ROC-AUC). \\
+Mid-Sem PPE Baseline & Ultralytics (1,416 imgs, 11 cls) & --- & --- & --- & Retired (48.7\,FPS; outdoor only). \\
+End-Sem v1 (YOLO26s) & 4 Sources (11,615 imgs, 12 cls) & 0.7117 & 0.4835 & 0.7346 & Archived (\code{universal_v1_best.pt}). \\
+\textbf{End-Sem v2 (YOLO26s)} & \textbf{6 Sources (14,592 imgs, 10 cls)} & \textbf{0.7004} & \textbf{0.5001} & \textbf{0.7155} & \textbf{Active (\code{universal_best.pt}); +0.0166 mAP@50:95.} \\
+\bottomrule
+\end{tabularx}
+\end{singlespacing}
+\end{table}
+
+Although overall mAP@0.5 shifted slightly by $-0.0113$ between v1 and v2 due to expanding the test set across two harder new domains (\code{masters_lab_ppe} and \code{kaggle_ppe_v1}) and removing high-support construction \code{helmet}/\code{head} duplicates, tighter bounding-box localization improved overall \textbf{mAP@0.5:0.95 by +0.0166} (from 0.4835 to \textbf{0.5001}).
+
+\section{Held-Out Test Set Evaluation (10 Canonical Classes)}
+Table~\ref{tab:per_class_v2} reports the exact held-out test metrics from \code{02_model_training/reports/eval_test_v2_metrics.json} evaluated across all 1,457 unseen test images (100\% human ground truth, zero pseudo-labels).
+
+\begin{table}[htbp]
+\centering
+\caption{Held-Out Test Set Per-Class Metrics for Model~1~v2 (\code{universal_v2_best.pt})}
+\label{tab:per_class_v2}
+\begin{singlespacing}
+\fontsize{11}{13}\selectfont
+\begin{tabularx}{\textwidth}{c >{\raggedright\arraybackslash}X r r r r r}
+\toprule
+\textbf{ID} & \textbf{Canonical Class} & \textbf{Precision} & \textbf{Recall} & \textbf{F1} & \textbf{AP@0.5} & \textbf{AP@0.5:0.95} \\
+\midrule
+\multicolumn{7}{l}{\textit{Visibility Anchors}} \\
+0 & \code{person} & 0.8108 & 0.8399 & 0.8251 & 0.8114 & 0.6455 \\
+1 & \code{face} & 0.6907 & 0.8516 & 0.7628 & 0.6866 & 0.5017 \\
+2 & \code{hands} & 0.8229 & 0.8031 & 0.8129 & 0.8161 & 0.5327 \\
+3 & \code{foot} & 0.5764 & 0.1739 & 0.2672 & 0.2604 & 0.1041 \\
+\midrule
+\multicolumn{7}{l}{\textit{Manufacturing Lab PPE Classes}} \\
+4 & \code{safety_glasses} & 0.8046 & 0.6577 & 0.7237 & 0.7295 & 0.4765 \\
+5 & \code{apron_coat} & 0.8556 & 0.8792 & 0.8672 & 0.9150 & 0.7825 \\
+6 & \code{gloves} & 0.8609 & 0.7964 & 0.8274 & 0.8550 & 0.6285 \\
+7 & \code{safety_shoes} & 0.7171 & 0.6392 & 0.6759 & 0.6816 & 0.4930 \\
+8 & \code{welding_helmet} & 0.8837 & 0.7999 & 0.8397 & 0.9049 & 0.6670 \\
+9 & \code{earmuffs} & 0.4958 & 0.3846 & 0.4332 & 0.3438 & 0.1695 \\
+\midrule
+--- & \textbf{Overall Mean / Macro} & \textbf{0.7518} & \textbf{0.6826} & \textbf{0.7155} & \textbf{0.7004} & \textbf{0.5001} \\
+\bottomrule
+\end{tabularx}
+\end{singlespacing}
+\end{table}
+
+Core manufacturing PPE classes achieved strong operational accuracy: \code{apron_coat} reached \textbf{0.9150 AP@0.5} (0.8672 F1), \code{welding_helmet} reached \textbf{0.9049 AP@0.5} (0.8397 F1), \code{gloves} reached \textbf{0.8550 AP@0.5} (0.8274 F1), and \code{safety_glasses} reached \textbf{0.7295 AP@0.5} (0.8046 precision, 0.7237 F1). Visibility anchors \code{person} (0.8251 F1), \code{hands} (0.8129 F1), and \code{face} (0.8516 recall) provide reliable gating signals for both compliance evaluation and pre-write face anonymization.
+
+\section{Training Convergence, Confusion Matrix, PR and F1 Curves}
+Figures~\ref{fig:v2_results}--\ref{fig:v2_curves} present the training/validation loss convergence, normalized test confusion matrix, Precision-Recall curve, and F1-Confidence curve saved in \code{02_model_training/reports/plots_v2/}. Smooth monotonic decay in box and classification losses after mosaic closure at epoch 25 confirms stable convergence without overfitting.
+
+\begin{figure}[htbp]
+  \centering
+  \includegraphics[width=0.92\textwidth]{results.png}
+  \caption{Model~1~v2 40-Epoch Training and Validation Loss and mAP Convergence Curves}
+  \label{fig:v2_results}
+\end{figure}
+
+\begin{figure}[htbp]
+  \centering
+  \includegraphics[width=0.82\textwidth]{confusion_matrix_normalized.png}
+  \caption{Model~1~v2 Normalized Confusion Matrix on the Held-Out Test Split (1,457 Images)}
+  \label{fig:v2_cm}
+\end{figure}
+
+\begin{figure}[htbp]
+  \centering
+  \begin{subfigure}[b]{0.48\textwidth}
+    \includegraphics[width=\textwidth]{BoxPR_curve.png}
+    \caption{Precision-Recall curve}
+  \end{subfigure}
+  \hfill
+  \begin{subfigure}[b]{0.48\textwidth}
+    \includegraphics[width=\textwidth]{BoxF1_curve.png}
+    \caption{F1-Confidence curve}
+  \end{subfigure}
+  \caption{Model~1~v2 Held-Out Test Precision-Recall and F1-Confidence Curves}
+  \label{fig:v2_curves}
+\end{figure}
+
+\section{Error and Failure Analysis}
+Inspecting the confusion matrix (Figure~\ref{fig:v2_cm}) and per-class recall reveals three concrete error modes and how the system mitigates them:
+\begin{enumerate}
+  \item \textbf{Low-Support Small Objects (\code{foot} and \code{earmuffs}):} \code{foot} (757 corpus instances; 0.2672 F1) and \code{earmuffs} (318 corpus instances; 0.4332 F1) occupy very small pixel areas at $640 \times 640$ resolution. Critically, because \code{foot} acts as a \textit{visibility gate} rather than a direct penalty, missed \code{foot} detections transition \code{safety_shoes} to \code{NOT_VISIBLE} instead of generating false alarms.
+  \item \textbf{Transparent Eyewear under Glare (\code{safety_glasses}):} Clear polycarbonate safety glasses reflect overhead fluorescent lights, depressing recall (0.6577) relative to precision (0.8046). The 2.0\,s (75\%) sliding-window hysteresis absorbs isolated missed frames when an operator turns their head briefly.
+  \item \textbf{Long Lab Coat Torso Overlap (\code{apron_coat}):} Initial live tests flagged false \code{missing_apron_coat} alerts when full-length coats extended below a rigid $0.25h_p$--$0.70h_p$ torso box. Expanding the \code{apron_coat} zone to $0.15h_p$--$0.85h_p$ and switching to $\text{Overlap}_{\min} \ge 0.25$ at $\text{conf} \ge 0.25$ eliminated these false positives (verified in \code{test_apron_coat_relaxed_torso_overlap_prevents_false_positive}).
+\end{enumerate}
+
+\section{RTX 3050 Edge Hardware Benchmarks}
+Table~\ref{tab:hw_bench_v2} reports the hardware latency, throughput, and peak VRAM benchmark (\code{hardware_benchmark_v2.md}) executed across 100 warmup + 200 timed $640 \times 640$ test frames on the NVIDIA GeForce RTX~3050 Laptop GPU (6\,GB VRAM).
+
+\begin{table}[htbp]
+\centering
+\caption{RTX~3050 6\,GB Edge Hardware Benchmark for Model~1~v2 (\code{hardware_benchmark_v2.md})}
+\label{tab:hw_bench_v2}
+\begin{singlespacing}
+\fontsize{9.5}{11.5}\selectfont
+\setlength{\tabcolsep}{4pt}
+\begin{tabularx}{\textwidth}{>{\raggedright\arraybackslash}p{2.3cm} >{\raggedright\arraybackslash}p{2.6cm} r r r r >{\raggedright\arraybackslash}X}
+\toprule
+\textbf{Runtime} & \textbf{Artifact} & \textbf{Mean (ms)} & \textbf{P95 (ms)} & \textbf{FPS} & \textbf{VRAM (MB)} & \textbf{Status} \\
+\midrule
+PyTorch FP32 & \code{universal_v2_best.pt} & 15.75 & 20.72 & 63.50 & 110.4 & ok \\
+PyTorch FP16 & \code{universal_v2_best.pt} & 17.62 & 22.53 & 56.76 & 71.3 & ok \\
+ONNX CUDA & \code{universal_best.onnx} & --- & --- & --- & --- & skipped (CPU EP only) \\
+TensorRT FP16 & \code{universal_best.engine} & --- & --- & --- & --- & skipped (no tensorrt) \\
+\bottomrule
+\end{tabularx}
+\end{singlespacing}
+\end{table}
+
+At 63.50\,FPS (FP32) and 56.76\,FPS (FP16, 71.3\,MB peak tensor VRAM), Model~1~v2 provides more than $14\times$ computational headroom above the 4\,FPS per-camera pacing target, allowing multi-bay concurrent monitoring on a single RTX~3050 laptop GPU.
+
+\section{Temporal Hysteresis Ablation and Live E2E Verification}
+To quantify alert-storm suppression prior to the v2 checkpoint upgrade, a deterministic 600-frame (5.0\,FPS, 120\,s) ablation study (\code{ablation_summary.md}) with camera jitter and simulated 1-frame occlusions every 10 frames was executed on the v1 checkpoint (Table~\ref{tab:ablation_v1}). Config~3 (ByteTrack + Anatomical IoA + 2.0\,s 75\% Hysteresis + 60\,s Cooldown) reduced total emitted alerts by \textbf{98.24\%} (from 2,616 raw alerts to 46) at 48.04\,ms mean latency.
+
+\begin{table}[htbp]
+\centering
+\caption{Temporal Hysteresis and Anatomical IoA Ablation Study (v1 Checkpoint, 600 Frames)}
+\label{tab:ablation_v1}
+\begin{singlespacing}
+\fontsize{10.5}{12.5}\selectfont
+\begin{tabularx}{\textwidth}{>{\raggedright\arraybackslash}X r r r r}
+\toprule
+\textbf{Configuration} & \textbf{Total Alerts} & \textbf{Flicker Alerts} & \textbf{Reduction} & \textbf{Mean Latency} \\
+\midrule
+Config 1: Raw YOLO26 (no tracking/buffer) & 2,616 & 2,610 & 0.00\% & 41.20\,ms \\
+Config 2: ByteTrack + 15-frame counter & 338 & 334 & 87.08\% & 47.39\,ms \\
+\textbf{Config 3: IoA + 2.0\,s 75\% Hysteresis + 60\,s Cooldown} & \textbf{46} & \textbf{36} & \textbf{98.24\%} & \textbf{48.04\,ms} \\
+\bottomrule
+\end{tabularx}
+\end{singlespacing}
+\end{table}
+
+In the live end-to-end integration test (\code{e2e_integration_summary.md}), all 9/9 checks passed at \textbf{5.00\,FPS} capped throughput, \textbf{50.92\,ms} mean inference latency, and \textbf{528.9\,MB} NVML system GPU VRAM (well under the 1.5\,GB budget). Following the v2 10-class and deployment upgrades, all \textbf{25/25 automated unit tests} (9/9 API tests including bulk triage and delete/clear, 13/13 edge pipeline tests including waist-up visibility gating and relaxed \code{apron_coat} overlap, and 3/3 cloud WebSocket ingest tests) and the production React/Vite build (\code{npm run build}) passed with zero errors.
+
+\section{Advantages and Limitations Discussion}
+\textbf{Key Advantages:} (1) Visibility-gated compliance and sliding-window hysteresis deliver clean, actionable alerts rather than noisy frame-level spam; (2) mandatory pre-write Gaussian face blur and anonymous ByteTrack IDs satisfy university privacy expectations; and (3) dual Local/Cloud deployment eliminates GPU lock-in for classroom cameras.
+
+\textbf{Current Limitations:} (1) Small, low-support classes (\code{foot}, \code{earmuffs}) and transparent \code{safety_glasses} under severe glare exhibit lower recall than large torso garments; (2) out-of-distribution (\code{Apd 300}) evaluation and COEP workshop fine-tuning (\code{Model 2}) remain pending local campus video staging; and (3) local Windows inference runs via PyTorch CUDA because \code{tensorrt} and \code{onnxruntime-gpu} are not yet installed on the host.

@@ -1,0 +1,22 @@
+\chapter{Conclusions}
+
+\section{Summary of Work Carried Out}
+This capstone project engineered, audited, and empirically verified a complete, privacy-preserving \textbf{Real-Time Manufacturing Lab PPE Compliance System} tailored for university and industrial machine shops. Transitioning from mid-semester prototypes (UCF-Crime anomaly exploration, MobileNetV2 road-accident classification, and an 11-class construction-PPE baseline), the final system was consolidated into a maintainable three-part monorepo (\code{01_dataset/}, \code{02_model_training/}, \code{03_deployment/}) built around a single PyTorch/Ultralytics vision runtime, a 10-class Visibility-Gated Canonical Taxonomy, 2-teacher bidirectional pseudo-labeling, FastAPI with SQLite WAL persistence, and a thin React + TypeScript Command Center supporting both local RTX~3050 execution and zero-GPU cloud-bridged classrooms.
+
+\section{Key Conclusions}
+Based on the experimental evaluations, ablation results, and security audits presented in Chapters~3 through~6, the following conclusions are drawn:
+\begin{enumerate}
+  \item \textbf{Multi-Source Harmonization with 2-Teacher Pseudo-Labeling Bridges Annotation Gaps:} Unifying 6 heterogeneous PPE datasets (36,460 raw images $\rightarrow$ 14,592 unique deduplicated images) and applying train-only bidirectional 2-teacher pseudo-labeling (+7,089 boxes, with Teacher~B reaching 0.977 validation AP@0.5 on \code{apron_coat}) resolved cross-dataset partial-annotation bias while keeping validation and test splits 100\% human ground truth.
+  \item \textbf{Strong Lab PPE Localization Within Edge VRAM Budgets:} Trained on the 10-class corpus, Model~1~v2 (\code{universal_v2_best.pt}) achieved \textbf{0.7004 mAP@0.5} and \textbf{0.5001 mAP@0.5:0.95} (+0.0166 box localization gain over v1), including \textbf{0.9150 AP@0.5} on \code{apron_coat}, \textbf{0.9049} on \code{welding_helmet}, \textbf{0.8550} on \code{gloves}, and \textbf{0.7295} on \code{safety_glasses}, while running at \textbf{63.50\,FPS (FP32)} and \textbf{56.76\,FPS (FP16, 71.3\,MB tensor VRAM)} on an NVIDIA RTX~3050 6\,GB GPU.
+  \item \textbf{Visibility Gating and Sliding-Window Hysteresis Eliminate Operational Alert Fatigue:} Combining frame-edge clipping guards, anatomical anchor checks, expanded torso overlap matching for \code{apron_coat}, and 2.0\,s (75\%) sliding-window hysteresis with 60\,s cooldown reduced transient alert storms by \textbf{98.24\%} (2,616 $\rightarrow$ 46 alerts in the v1 ablation) and prevented false shoe violations on waist-up views.
+  \item \textbf{Privacy-by-Design and Production Hardening Are Verifiably Enforced:} Mandatory pre-write \code{51x51} Gaussian face blur (with upper-25\% fallback), anonymous session-scoped ByteTrack IDs, constant-time \code{X-API-Key} authentication, SQLite WAL concurrency, 48-hour automated TTL evidence expiration, and 25/25 passing unit tests confirm readiness for supervised campus laboratory deployment.
+\end{enumerate}
+
+\section{Future Scope}
+Four concrete engineering extensions are planned to advance the system from pilot readiness to full multi-building campus deployment:
+\begin{enumerate}
+  \item \textbf{Campus-Specific Fine-Tuning (\code{Model 2}) and OOD Benchmarking:} Capture anonymized frames (pre-blurred prior to storage) across COEP Technological University CNC, lathe, and welding bays to fine-tune \code{Model 2} and evaluate out-of-distribution generalization on \code{Apd 300}, targeting higher recall on transparent \code{safety_glasses} and \code{safety_shoes} under local workshop lighting.
+  \item \textbf{TensorRT FP16 and ONNX Runtime CUDA Acceleration:} Provision \code{tensorrt} and \code{onnxruntime-gpu} on the deployment host to compile \code{universal_best.engine} from the exported ONNX graph, unlocking higher multi-camera stream density per workstation.
+  \item \textbf{Asynchronous VLM False-Positive Verification Gate:} Route only post-hysteresis \code{NEW} blurred snapshots to an asynchronous Vision-Language Model (e.g., Qwen2.5-VL) running completely off the 4\,FPS hot path to double-check borderline small-object alerts such as clear safety glasses.
+  \item \textbf{Physical Laboratory Safety Actuation:} Integrate FastAPI event webhooks with an ESP32/MQTT visual stack-light or localized acoustic beacon inside high-hazard welding booths to deliver immediate on-floor compliance feedback.
+\end{enumerate}

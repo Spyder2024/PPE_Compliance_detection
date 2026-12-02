@@ -1,0 +1,181 @@
+% ============================================================================
+% APPENDICES (ROMAN CAPITALS, LISTED IN TOC, NUMBERED I.1, II.1, III.1)
+% ============================================================================
+\appendix
+\renewcommand{\thechapter}{\Roman{chapter}}
+\renewcommand{\thesection}{\Roman{chapter}.\arabic{section}}
+\renewcommand{\thetable}{\Roman{chapter}.\arabic{table}}
+\renewcommand{\thefigure}{\Roman{chapter}.\arabic{figure}}
+
+\titleformat{\chapter}[display]
+  {\centering\fontsize{18}{22}\selectfont\bfseries}
+  {Appendix \thechapter}
+  {25mm}
+  {\fontsize{18}{22}\selectfont\bfseries}
+\titlespacing*{\chapter}{0pt}{50mm}{25mm}
+
+% ----------------------------------------------------------------------------
+% APPENDIX I
+% ----------------------------------------------------------------------------
+\chapter{Canonical Class Taxonomy and Camera Configuration}
+
+\section{Canonical 10-Class Schema (class\_mapping.yaml)}
+All dataset merging, training, evaluation, and edge-worker inference modules consume the single canonical 10-class visibility-gated taxonomy defined in \code{01_dataset/configs/class_mapping.yaml}:
+
+\begin{singlespacing}
+\begin{lstlisting}
+canonical_classes:
+  0: person          # Visibility anchor (full body)
+  1: face            # Visibility anchor (eye/face PPE + face blur)
+  2: hands           # Visibility anchor (gloves)
+  3: foot            # Visibility anchor (safety shoes)
+  4: safety_glasses  # Required PPE: eye protection
+  5: apron_coat      # Required PPE: lab coat / workshop apron
+  6: gloves          # Required PPE: hand protection
+  7: safety_shoes    # Required PPE: protective footwear
+  8: welding_helmet  # Required PPE: welding face shield / helmet
+  9: earmuffs        # Required PPE: hearing protection
+\end{lstlisting}
+\end{singlespacing}
+
+\section{Dual-Bay Camera Policy (cameras.yaml)}
+The deployment configuration (\code{03_deployment/configs/cameras.yaml}) defines both the continuous Manufacturing \& Welding Lab Bay (\code{lathe_bay_01}) and the on-demand Live Webcam Bay (\code{live_camera_01}):
+
+\begin{singlespacing}
+\begin{lstlisting}
+cameras:
+  - camera_id: lathe_bay_01
+    name: "Manufacturing & Welding Lab Bay"
+    rtsp_url: "rtsp://mediamtx:8554/lathe_bay_01"
+    target_fps: 4
+    window_sec: 2.0
+    min_ratio: 0.75
+    min_samples: 4
+    cooldown_sec: 60
+    on_demand: false
+    required_ppe: [safety_glasses, apron_coat, gloves, safety_shoes]
+
+  - camera_id: live_camera_01
+    name: "Live Camera Feed - Webcam"
+    rtsp_url: "0"
+    target_fps: 4
+    window_sec: 2.0
+    min_ratio: 0.75
+    min_samples: 4
+    cooldown_sec: 60
+    on_demand: true
+    required_ppe: [safety_glasses, apron_coat, gloves]
+\end{lstlisting}
+\end{singlespacing}
+
+% ----------------------------------------------------------------------------
+% APPENDIX II
+% ----------------------------------------------------------------------------
+\chapter{FastAPI Endpoint Specification and SQLite WAL Schema}
+
+\section{REST and WebSocket API Specification}
+Table~\ref{tab:api_spec} lists all production HTTP and WebSocket endpoints exposed by \code{safety-api} (port 8000) and \code{edge-worker} (port 8001). All mutating routes require the \code{X-API-Key} header whenever \code{INTERNAL_API_KEY} is configured in \code{.env}.
+
+\begin{table}[htbp]
+\centering
+\caption{Production FastAPI and Edge Worker REST / WebSocket Endpoint Specification}
+\label{tab:api_spec}
+\begin{singlespacing}
+\fontsize{10}{12}\selectfont
+\begin{tabularx}{\textwidth}{>{\raggedright\arraybackslash}p{1.6cm} >{\raggedright\arraybackslash}p{4.6cm} l >{\raggedright\arraybackslash}X}
+\toprule
+\textbf{Method} & \textbf{Endpoint} & \textbf{Auth} & \textbf{Purpose} \\
+\midrule
+GET & \code{/health} & Open & Service liveness, SQLite WAL mode, directory writability. \\
+GET & \code{/metrics} & Open & Live FPS, latency, VRAM, active model name and class count. \\
+POST & \code{/api/worker/telemetry} & Key & Edge worker periodic FPS, latency, and model heartbeat. \\
+POST & \code{/api/events} & Key & Ingest confirmed violation (60\,s dedup, WS broadcast, Telegram). \\
+GET & \code{/api/events} & Open & Query violations filtered by camera, type, or status. \\
+PATCH & \code{/api/events/\{id\}/triage} & Key & Update single incident status (\code{ACKNOWLEDGED}/\code{FALSE_POSITIVE}/\code{RESOLVED}). \\
+POST & \code{/api/events/bulk-triage} & Key & Atomic batch status update across selected \code{event_ids}. \\
+POST & \code{/api/events/delete} & Key & Delete selected incidents or \code{clear_all} with JPEG cleanup. \\
+GET & \code{/api/evidence/\{file\}} & Open & Serve pre-blurred JPEG (strict path-traversal and extension jail). \\
+GET & \code{/api/export/csv} & Open & Formula-sanitized CSV audit export. \\
+POST & \code{/api/audit/shift-summary} & Key & Deterministic (or async Ollama) shift compliance summary. \\
+POST & \code{/api/camera/\{id\}/toggle} & Key & Start/stop on-demand webcam bay (\code{live_camera_01}). \\
+WS & \code{/ws/events} & Open & Real-time violation push stream to React Command Center. \\
+WS & \code{/ws/ingest/\{id\}} & Key & Method~2 binary JPEG ingest from zero-GPU lab capture agent. \\
+GET & \code{/stream/\{id\}} & Open & Anonymized multipart MJPEG preview stream (edge worker :8001). \\
+\bottomrule
+\end{tabularx}
+\end{singlespacing}
+\end{table}
+
+\section{SQLite WAL Persistence Schema}
+Every SQLite connection executes \code{PRAGMA journal_mode=WAL;}, \code{PRAGMA synchronous=NORMAL;}, and \code{PRAGMA busy_timeout=5000;} over the \code{events} table:
+
+\begin{singlespacing}
+\begin{lstlisting}
+CREATE TABLE IF NOT EXISTS events (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    event_id TEXT UNIQUE NOT NULL,
+    camera_id TEXT NOT NULL,
+    track_id TEXT NOT NULL,
+    violation_type TEXT NOT NULL,
+    confidence REAL NOT NULL,
+    duration_sec REAL NOT NULL,
+    snapshot_filename TEXT NOT NULL,
+    severity TEXT NOT NULL DEFAULT 'WARNING',
+    status TEXT NOT NULL DEFAULT 'NEW',
+    audit_summary TEXT,
+    created_at TEXT NOT NULL
+);
+CREATE INDEX IF NOT EXISTS idx_events_camera_created
+    ON events (camera_id, created_at);
+CREATE INDEX IF NOT EXISTS idx_events_status_created
+    ON events (status, created_at);
+\end{lstlisting}
+\end{singlespacing}
+
+% ----------------------------------------------------------------------------
+% APPENDIX III
+% ----------------------------------------------------------------------------
+\chapter{Viva Demonstration Runbook and Deployment Commands}
+
+\section{Method 1: Local PC Server Launch (Windows 11 + RTX 3050)}
+Execute the following commands from the repository root using \code{venv_cuda}:
+
+\begin{singlespacing}
+\begin{lstlisting}
+# 1. Regenerate 40s industrial/welding demo video (optional)
+venv_cuda\Scripts\python.exe 03_deployment/scripts/build_demo_video.py
+
+# 2. Launch Safety API (:8000), Edge Worker (:8001), React UI (:8501)
+venv_cuda\Scripts\python.exe 03_deployment/scripts/run_local_server.py --source demo --camera-id lathe_bay_01
+
+# 3. Open Command Center in browser
+#    Dashboard : http://localhost:8501
+#    API Docs  : http://localhost:8000/docs
+#    Live Feed : http://localhost:8001/stream/lathe_bay_01
+\end{lstlisting}
+\end{singlespacing}
+
+\section{Method 2: Cloud GPU Stack and Zero-GPU Lab Capture Agent}
+For remote classroom cameras without a local GPU, launch the cloud stack via Docker Compose with Caddy TLS and run the lightweight lab capture agent:
+
+\begin{singlespacing}
+\begin{lstlisting}
+# On Cloud GPU Server:
+docker compose -f 03_deployment/docker-compose.cloud.yml up -d --build
+
+# On Zero-GPU Lab PC (opencv-python-headless + websockets only):
+python 03_deployment/capture_agent/agent.py --source 0 --camera-id lathe_bay_01 --fps 4 --jpeg-quality 75
+\end{lstlisting}
+\end{singlespacing}
+
+\section{Automated Verification Test Suite}
+All 25 backend, edge-pipeline, and cloud-ingest regression tests plus the React TypeScript production build are verified via:
+
+\begin{singlespacing}
+\begin{lstlisting}
+venv_cuda\Scripts\python.exe 03_deployment/backend/tests/test_api.py
+venv_cuda\Scripts\python.exe 03_deployment/edge_worker/tests/test_edge_pipeline.py
+venv_cuda\Scripts\python.exe 03_deployment/edge_worker/tests/test_cloud_ingest.py
+cd 03_deployment/frontend && npm run build
+\end{lstlisting}
+\end{singlespacing}

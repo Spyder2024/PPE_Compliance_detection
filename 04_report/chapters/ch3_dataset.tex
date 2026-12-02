@@ -1,0 +1,117 @@
+\chapter{Dataset Curation, Schema Unification and Pseudo-Labeling}
+
+\section{Transition from Mid-Semester Baselines to a 6-Source Corpus}
+Mid-semester experimentation relied on two compact standalone datasets: a Kaggle CCTV Accident dataset (891 frames) and an Ultralytics Construction-PPE subset (1,416 images). While adequate for initial proof-of-concept validation, those datasets lacked indoor laboratory garments, welding helmets, and anatomical body-part annotations needed for visibility gating.
+
+To build a robust manufacturing laboratory corpus, the idempotent downloader (\code{01_dataset/scripts/download_datasets.py}) staged \textbf{6 labeled sources} totaling \textbf{36,460 raw scanned images} inside \code{01_dataset/raw/}:
+\begin{enumerate}
+  \item \textbf{SH17} \cite{ahmad2024sh17} (8,099 raw; 7,991 valid unique): Core industrial manufacturing benchmark providing dense annotations for \code{person}, \code{face}, \code{head}, \code{hands}, \code{foot}, \code{glasses}, \code{gloves}, \code{shoes}, \code{safety-suit}, \code{face-guard}, and \code{ear-mufs}.
+  \item \textbf{PPE by Laboratory} (2,223 raw; 2,177 valid unique): Indoor laboratory scenes supplying \code{lab_coat}, \code{goggles}, \code{Safety_Glasses}, \code{gloves}, and \code{person}.
+  \item \textbf{PPE Detection UA} (982 raw; 686 valid unique): Workshop scenes containing \code{Apron}, \code{Gloves}, and \code{No Gloves} (including 2,779 polygon segmentation masks converted to axis-aligned bounding boxes).
+  \item \textbf{Masters Lab PPE} (1,576 raw; 1,576 valid unique): Staged via a custom Roboflow Search and Image API fallback downloader (required because the upstream project had zero published export versions), contributing \code{Lab Coat}, \code{Glasses}, \code{Gloves}, \code{Shoes}, \code{Person}, and \code{No Gloves}.
+  \item \textbf{PPE-Welding} (6,316 raw; 662 valid unique kept): Dedicated welding-bay footage providing \code{person}, \code{gloves}, and \code{welding-helmet}; 4,986 empty background frames were filtered out automatically.
+  \item \textbf{Kaggle PPE Detection v1} (17,264 raw; 12,901 valid; deterministically subsampled at \code{seed=42} to 1,500 kept): Supplies high-diversity \code{person}, \code{goggles}, \code{gloves}, and \code{boots} (64,537 polygon annotations converted to boxes) while stripping construction-only \code{vest} and \code{helmet} classes.
+\end{enumerate}
+
+\subsection{Dataset Exclusion Rationale}
+Two candidate datasets were deliberately excluded during curation: (a) \textbf{Mendeley (\code{zkzghjvpn2})} was dropped because it contains exclusively outdoor construction classes (hardhats and vests) with zero lab coats, goggles, gloves, or safety shoes; and (b) \textbf{Ultralytics \code{spearpath/ppe-2}} was auth-gated and largely unlabeled ($\sim$110/111 frames), so the pipeline skips it gracefully rather than introducing noisy unverified labels.
+
+\section{10-Class Visibility-Gated Canonical Taxonomy}
+All 6 datasets were audited (\code{01_dataset/raw/audit_report_v2.json}) and mapped through a single source of truth (\code{01_dataset/configs/class_mapping.yaml}) into \textbf{10 canonical classes} partitioned into two functional groups:
+\begin{itemize}
+  \item \textbf{Anatomical Visibility Anchors (Classes 0--3):} \code{0: person}, \code{1: face} (unifying \code{face} and \code{head}), \code{2: hands} (unifying \code{hands} and \code{No Gloves}), and \code{3: foot}. These anchors serve two purposes: gating compliance checks so occluded body parts never trigger false alarms, and supplying target regions for pre-write Gaussian face anonymization.
+  \item \textbf{Manufacturing Lab PPE Classes (Classes 4--9):} \code{4: safety_glasses}, \code{5: apron_coat}, \code{6: gloves}, \code{7: safety_shoes}, \code{8: welding_helmet}, and \code{9: earmuffs}.
+\end{itemize}
+
+Construction-only and noisy raw classes were explicitly dropped and logged for full audit transparency: \code{vest} (15,296), \code{helmet} (14,929), \code{ear} (7,730), \code{tool} (4,647), \code{No Helmet} (1,375), \code{Mask} (936), \code{No Apron} (822), \code{welding} spark (744), \code{Helmet} (727), \code{No Glasses} (704), \code{face-mask} (670), \code{face_mask} (537), \code{safety-vest} (530), \code{Sunglasses} (194), \code{medical-suit} (157), \code{No Lab Coat} (134), \code{Saftey Vest} (88), and \code{No Mask} (80).
+
+\section{Sanitized Merge and Stratified Splitting}
+The merging pipeline (\code{01_dataset/scripts/merge_and_remap.py}) enforced four deterministic data-hygiene guarantees across all 36,460 scanned images:
+\begin{enumerate}
+  \item \textbf{Polygon-to-BBox Conversion:} Every annotation line containing more than 5 tokens (normalized polygon vertices) was converted to a tight axis-aligned YOLO box $(c_x, c_y, w, h)$ rather than truncated, cleanly converting \textbf{36,161 polygons}.
+  \item \textbf{Coordinate and Duplicate Hygiene:} All coordinates were strictly clipped to $[0.0, 1.0]$; \textbf{41 degenerate boxes} ($w \le 0.002$ or $h \le 0.002$) and \textbf{49 intra-image duplicate boxes} ($\text{IoU} > 0.95$, same class) were removed, and images with zero remaining labels were discarded.
+  \item \textbf{Cross-Source SHA-256 Deduplication:} Every candidate image was hashed via SHA-256, skipping \textbf{710 exact duplicates} across sources to eliminate train/validation/test data leakage.
+  \item \textbf{Stratified-by-Source Splitting:} Each source was deterministically shuffled (\code{seed=42}) and split \textbf{80\% train / 10\% val / 10\% test}, recording exact per-image lineage in \code{source_provenance.json}.
+\end{enumerate}
+
+Table~\ref{tab:sources_v2} summarizes the per-source image counts from raw scan through final stratified splits, yielding \textbf{14,592 unique annotated images} (\code{11,675} train / \code{1,460} val / \code{1,457} test).
+
+\begin{table}[htbp]
+\centering
+\caption{Per-Source Dataset Breakdown and Stratified 80/10/10 Splits (\code{merge_summary_v2.md})}
+\label{tab:sources_v2}
+\begin{singlespacing}
+\fontsize{11}{13}\selectfont
+\begin{tabularx}{\textwidth}{>{\raggedright\arraybackslash}X l r r r r r r}
+\toprule
+\textbf{Source Dataset} & \textbf{Prefix} & \textbf{Raw} & \textbf{Valid} & \textbf{Kept} & \textbf{Train} & \textbf{Val} & \textbf{Test} \\
+\midrule
+\code{sh17} & \code{sh17} & 8,099 & 7,991 & 7,991 & 6,393 & 799 & 799 \\
+\code{ppe_by_laboratory} & \code{lab} & 2,223 & 2,177 & 2,177 & 1,742 & 218 & 217 \\
+\code{ppe_detection_ua} & \code{ua} & 982 & 686 & 686 & 549 & 69 & 68 \\
+\code{masters_lab_ppe} & \code{mlab} & 1,576 & 1,576 & 1,576 & 1,261 & 158 & 157 \\
+\code{ppe_welding} & \code{weld} & 6,316 & 662 & 662 & 530 & 66 & 66 \\
+\code{kaggle_ppe_v1} & \code{kag} & 17,264 & 12,901 & 1,500 & 1,200 & 150 & 150 \\
+\midrule
+\textbf{Total} & --- & \textbf{36,460} & \textbf{25,993} & \textbf{14,592} & \textbf{11,675} & \textbf{1,460} & \textbf{1,457} \\
+\bottomrule
+\end{tabularx}
+\end{singlespacing}
+\end{table}
+
+\section{2-Teacher Bidirectional Cross-Dataset Pseudo-Labeling}
+Because no single source annotates all 10 canonical classes, training directly on the raw merge creates false negative gradients whenever an unannotated object appears in a source image (e.g., an unannotated \code{face} in \code{masters_lab_ppe} or an unannotated \code{apron_coat} in \code{kaggle_ppe_v1}). To bridge these missing labels without contaminating evaluation metrics, \code{01_dataset/scripts/pseudo_label_bridge.py} executed a \textbf{train-only bidirectional 2-teacher pipeline} on the RTX~3050:
+
+\begin{itemize}
+  \item \textbf{Teacher A (\code{teacher_a_sh17.pt}):} \code{yolo26n.pt} trained for 15 epochs (\code{imgsz=640}, \code{batch=16}, \code{amp=True}, \code{seed=42}) exclusively on the \code{sh17} training split. Teacher~A then predicted missing anatomical anchors and PPE classes (\code{person}, \code{face}, \code{hands}, \code{safety_shoes}, \code{safety_glasses}) on the 5,282 non-SH17 \textbf{training} images, appending boxes only when $\text{conf} \ge 0.65$ and $\text{IoU} < 0.45$ against existing ground truth.
+  \item \textbf{Teacher B (\code{teacher_b_apron.pt}):} \code{yolo26n.pt} trained for 15 epochs on the combined lab/apron training splits (\code{ppe_by_laboratory} + \code{ppe_detection_ua} + \code{masters_lab_ppe}), achieving \textbf{0.977 validation AP@0.5} (0.921 precision, 0.948 recall) on \code{apron_coat}. Teacher~B then projected missing \code{apron_coat} boxes ($\text{conf} \ge 0.65$, $\text{IoU} < 0.45$) onto 1,730 \code{sh17}, \code{ppe_welding}, and \code{kaggle_ppe_v1} training images.
+\end{itemize}
+
+Validation and test splits were \textbf{never modified}. In total, \textbf{7,089 high-confidence pseudo-labels} were appended across the training split (Table~\ref{tab:class_dist_v2} and Table~\ref{tab:pseudo_by_target}), raising total corpus instances from 80,943 to 88,032. Final automated integrity checks confirmed \textbf{0 image/label pairing mismatches}, \textbf{0 out-of-range class IDs}, and \textbf{0 out-of-bounds coordinates}.
+
+\begin{table}[htbp]
+\centering
+\caption{Canonical 10-Class Instance Counts Before vs. After 2-Teacher Pseudo-Labeling}
+\label{tab:class_dist_v2}
+\begin{singlespacing}
+\fontsize{11}{13}\selectfont
+\begin{tabularx}{\textwidth}{c >{\raggedright\arraybackslash}X r r r}
+\toprule
+\textbf{Class ID} & \textbf{Canonical Class} & \textbf{Before} & \textbf{Pseudo-Added (Train)} & \textbf{After} \\
+\midrule
+0 & \code{person} & 16,721 & +889 & 17,610 \\
+1 & \code{face} & 20,919 & +5,139 & 26,058 \\
+2 & \code{hands} & 17,016 & +724 & 17,740 \\
+3 & \code{foot} & 757 & +0 & 757 \\
+4 & \code{safety_glasses} & 4,095 & +3 & 4,098 \\
+5 & \code{apron_coat} & 2,557 & +50 & 2,607 \\
+6 & \code{gloves} & 10,372 & +0 & 10,372 \\
+7 & \code{safety_shoes} & 7,607 & +284 & 7,891 \\
+8 & \code{welding_helmet} & 581 & +0 & 581 \\
+9 & \code{earmuffs} & 318 & +0 & 318 \\
+\midrule
+--- & \textbf{Total Instances} & \textbf{80,943} & \textbf{+7,089} & \textbf{88,032} \\
+\bottomrule
+\end{tabularx}
+\end{singlespacing}
+\end{table}
+
+\begin{table}[htbp]
+\centering
+\caption{Bidirectional 2-Teacher Pseudo-Labeling Breakdown by Target Dataset (Train Split Only)}
+\label{tab:pseudo_by_target}
+\begin{singlespacing}
+\fontsize{11}{13}\selectfont
+\begin{tabularx}{\textwidth}{>{\raggedright\arraybackslash}p{3.8cm} r >{\raggedright\arraybackslash}X}
+\toprule
+\textbf{Target Dataset} & \textbf{Train Imgs Aug.} & \textbf{Added Pseudo-Labels by Canonical Class} \\
+\midrule
+\code{kaggle_ppe_v1} & 771 & \code{face}: 1,750, \code{hands}: 413, \code{apron_coat}: 50 \\
+\code{ppe_by_laboratory} & 964 & \code{face}: 1,040, \code{hands}: 269, \code{safety_shoes}: 97 \\
+\code{masters_lab_ppe} & 1,150 & \code{face}: 1,252 \\
+\code{ppe_detection_ua} & 517 & \code{face}: 940, \code{person}: 889, \code{safety_shoes}: 160, \code{safety_glasses}: 1 \\
+\code{ppe_welding} & 125 & \code{face}: 157, \code{hands}: 42, \code{safety_shoes}: 27, \code{safety_glasses}: 2 \\
+\bottomrule
+\end{tabularx}
+\end{singlespacing}
+\end{table}
