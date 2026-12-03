@@ -1,0 +1,535 @@
+1
+00:00:00,100 --> 00:00:02,193
+Picture a university machine shop with
+
+2
+00:00:02,193 --> 00:00:04,397
+twenty to forty students running lathes,
+
+3
+00:00:04,397 --> 00:00:06,766
+grinders, and arc welders at the same time.
+
+4
+00:00:06,766 --> 00:00:08,353
+One instructor simply cannot
+
+5
+00:00:08,353 --> 00:00:10,111
+keep eyes on every workstation.
+
+6
+00:00:10,111 --> 00:00:12,968
+Today we are walking through a B.Tech capstone
+
+7
+00:00:12,968 --> 00:00:15,515
+from COEP Technological University, Pune:
+
+8
+00:00:15,515 --> 00:00:18,497
+Real-Time PPE Compliance Monitoring Using Object
+
+9
+00:00:18,497 --> 00:00:21,354
+Tracking and Visibility-Aware Video Analytics,
+
+10
+00:00:21,354 --> 00:00:22,720
+built by More Kshitij,
+
+11
+00:00:22,720 --> 00:00:24,832
+Patadiya Vishesh, Tanpure Anushka,
+
+12
+00:00:24,832 --> 00:00:27,317
+and Waghchaure Saraswati under Doctor S.
+
+13
+00:00:27,317 --> 00:00:27,905
+S.
+
+14
+00:00:27,905 --> 00:00:28,728
+Mohite.
+
+15
+00:00:29,428 --> 00:00:31,076
+So why did a standard object
+
+16
+00:00:31,076 --> 00:00:32,724
+detector fail in a real lab?
+
+17
+00:00:32,724 --> 00:00:34,501
+Three big reasons broke naive
+
+18
+00:00:34,501 --> 00:00:35,910
+prototypes immediately.
+
+19
+00:00:35,910 --> 00:00:38,914
+First, overhead lighting flicker and one-frame
+
+20
+00:00:38,914 --> 00:00:41,853
+tool occlusions trigger nonstop alert storms.
+
+21
+00:00:41,853 --> 00:00:43,555
+Second, waist-up camera
+
+22
+00:00:43,555 --> 00:00:45,553
+angles hide students' feet,
+
+23
+00:00:45,553 --> 00:00:47,626
+so simple absence rules spam
+
+24
+00:00:47,626 --> 00:00:49,550
+false missing-shoe alarms.
+
+25
+00:00:49,550 --> 00:00:51,034
+And third, saving raw
+
+26
+00:00:51,034 --> 00:00:53,154
+unblurred snapshots or running
+
+27
+00:00:53,154 --> 00:00:56,616
+facial recognition violates basic campus privacy.
+
+28
+00:00:57,316 --> 00:00:58,666
+To fix domain mismatch,
+
+29
+00:00:58,666 --> 00:01:00,661
+the team dropped construction-only
+
+30
+00:01:00,661 --> 00:01:02,949
+hardhat datasets and scanned thirty-six
+
+31
+00:01:02,949 --> 00:01:05,355
+thousand four hundred sixty images across
+
+32
+00:01:05,355 --> 00:01:07,585
+six industrial and laboratory sources.
+
+33
+00:01:07,585 --> 00:01:09,801
+After polygon-to-box sanitization
+
+34
+00:01:09,801 --> 00:01:11,548
+and SHA-256 deduplication,
+
+35
+00:01:11,548 --> 00:01:13,697
+they kept fourteen thousand five
+
+36
+00:01:13,697 --> 00:01:15,914
+hundred ninety-two unique images,
+
+37
+00:01:15,914 --> 00:01:18,063
+split eighty-ten-ten per source.
+
+38
+00:01:18,063 --> 00:01:20,220
+Then came the key design move:
+
+39
+00:01:20,220 --> 00:01:22,881
+ten canonical classes split into four
+
+40
+00:01:22,881 --> 00:01:25,541
+anatomical visibility anchors—person,
+
+41
+00:01:25,541 --> 00:01:26,404
+face, hands,
+
+42
+00:01:26,404 --> 00:01:29,280
+and foot—and six laboratory PPE classes.
+
+43
+00:01:29,980 --> 00:01:32,406
+Wait—no single public dataset labels
+
+44
+00:01:32,406 --> 00:01:34,562
+all ten of those classes, right?
+
+45
+00:01:34,562 --> 00:01:35,690
+Exactly.
+
+46
+00:01:35,690 --> 00:01:38,619
+Merging them raw creates missing-label noise.
+
+47
+00:01:38,619 --> 00:01:41,744
+So the team built a train-only two-teacher bridge.
+
+48
+00:01:41,744 --> 00:01:44,097
+Teacher A, trained on SH17,
+
+49
+00:01:44,097 --> 00:01:46,188
+projected missing faces,
+
+50
+00:01:46,188 --> 00:01:49,673
+hands, and shoes onto laboratory scenes.
+
+51
+00:01:49,673 --> 00:01:52,313
+Teacher B, trained on lab coats at zero
+
+52
+00:01:52,313 --> 00:01:54,818
+point nine seven seven validation AP,
+
+53
+00:01:54,818 --> 00:01:57,864
+projected aprons back onto industrial scenes,
+
+54
+00:01:57,864 --> 00:02:00,098
+adding seven thousand eighty-nine
+
+55
+00:02:00,098 --> 00:02:02,129
+boxes while keeping validation
+
+56
+00:02:02,129 --> 00:02:03,956
+and test splits one hundred
+
+57
+00:02:03,956 --> 00:02:05,784
+percent human ground truth.
+
+58
+00:02:06,484 --> 00:02:08,689
+That is where the visibility gate comes in.
+
+59
+00:02:08,689 --> 00:02:09,439
+At runtime,
+
+60
+00:02:09,439 --> 00:02:11,349
+every required item resolves
+
+61
+00:02:11,349 --> 00:02:12,918
+to one of three states:
+
+62
+00:02:12,918 --> 00:02:15,441
+compliant, violation, or not visible.
+
+63
+00:02:15,441 --> 00:02:17,982
+If a student's feet sit within fifteen pixels
+
+64
+00:02:17,982 --> 00:02:20,297
+of the bottom edge or behind a lathe bed,
+
+65
+00:02:20,297 --> 00:02:22,274
+footwear checks move to not visible
+
+66
+00:02:22,274 --> 00:02:24,081
+instead of firing a false alarm.
+
+67
+00:02:24,081 --> 00:02:26,064
+Expanding the apron zone to fifteen
+
+68
+00:02:26,064 --> 00:02:27,594
+through eighty-five percent
+
+69
+00:02:27,594 --> 00:02:29,238
+of person height also stopped
+
+70
+00:02:29,238 --> 00:02:30,711
+false missing-coat alerts.
+
+71
+00:02:30,711 --> 00:02:32,289
+Paired with strict logical
+
+72
+00:02:32,289 --> 00:02:33,927
+OR checks and a two-second,
+
+73
+00:02:33,927 --> 00:02:36,112
+seventy-five percent sliding window,
+
+74
+00:02:36,112 --> 00:02:38,296
+alert storms dropped by ninety-eight
+
+75
+00:02:38,296 --> 00:02:39,935
+point two four percent—from
+
+76
+00:02:39,935 --> 00:02:41,391
+two thousand six hundred
+
+77
+00:02:41,391 --> 00:02:43,272
+sixteen down to just forty-six.
+
+78
+00:02:43,972 --> 00:02:45,774
+Now look at how it stays fast
+
+79
+00:02:45,774 --> 00:02:47,390
+and private in production.
+
+80
+00:02:47,390 --> 00:02:49,079
+Inside the edge worker,
+
+81
+00:02:49,079 --> 00:02:50,915
+a drop-oldest ring buffer
+
+82
+00:02:50,915 --> 00:02:53,118
+feeds YOLO26s and ByteTrack at
+
+83
+00:02:53,118 --> 00:02:55,101
+four frames per second with
+
+84
+00:02:55,101 --> 00:02:57,084
+purely anonymous track IDs.
+
+85
+00:02:57,084 --> 00:02:58,968
+Before any frame touches disk
+
+86
+00:02:58,968 --> 00:03:00,658
+or streams to the browser,
+
+87
+00:03:00,658 --> 00:03:03,127
+a fifty-one by fifty-one Gaussian blur
+
+88
+00:03:03,127 --> 00:03:05,401
+anonymizes every face—with an upper
+
+89
+00:03:05,401 --> 00:03:07,481
+twenty-five percent fallback and
+
+90
+00:03:07,481 --> 00:03:09,755
+forty-eight-hour automatic cleanup.
+
+91
+00:03:09,755 --> 00:03:10,674
+Even better,
+
+92
+00:03:10,674 --> 00:03:13,431
+the exact same pipeline runs locally
+
+93
+00:03:13,431 --> 00:03:15,652
+on an RTX 3050 workstation or
+
+94
+00:03:15,652 --> 00:03:18,256
+remotely from a zero-GPU classroom
+
+95
+00:03:18,256 --> 00:03:20,400
+PC over Caddy WebSocket TLS.
+
+96
+00:03:21,100 --> 00:03:22,741
+All of that streams into a thin
+
+97
+00:03:22,741 --> 00:03:24,224
+React and TypeScript Command
+
+98
+00:03:24,224 --> 00:03:25,971
+Center with zero machine-learning
+
+99
+00:03:25,971 --> 00:03:27,030
+code in the browser.
+
+100
+00:03:27,030 --> 00:03:30,051
+Operations Overview pairs a continuous welding and
+
+101
+00:03:30,051 --> 00:03:31,320
+machining bay with an
+
+102
+00:03:31,320 --> 00:03:33,072
+on-demand live webcam toggle.
+
+103
+00:03:33,072 --> 00:03:36,048
+Incident Triage gives staff blurred thumbnails,
+
+104
+00:03:36,048 --> 00:03:38,518
+bulk actions, and offline audio chimes,
+
+105
+00:03:38,518 --> 00:03:40,671
+while Compliance Analytics exports
+
+106
+00:03:40,671 --> 00:03:42,508
+shift audits from SQLite WAL.
+
+107
+00:03:42,508 --> 00:03:44,435
+On one thousand four hundred
+
+108
+00:03:44,435 --> 00:03:46,569
+fifty-seven unseen test images,
+
+109
+00:03:46,569 --> 00:03:48,703
+the detector reached zero point
+
+110
+00:03:48,703 --> 00:03:50,906
+seven zero zero four mAP at zero
+
+111
+00:03:50,906 --> 00:03:53,040
+point five—including zero point
+
+112
+00:03:53,040 --> 00:03:55,036
+nine one five on apron coats,
+
+113
+00:03:55,036 --> 00:03:58,134
+zero point nine zero five on welding helmets,
+
+114
+00:03:58,134 --> 00:03:59,855
+and zero point eight five
+
+115
+00:03:59,855 --> 00:04:01,576
+five on gloves—running at
+
+116
+00:04:01,576 --> 00:04:04,880
+sixty-three point five FPS in FP32 and fifty-six
+
+117
+00:04:04,880 --> 00:04:08,253
+point eight FPS in FP16 on an RTX 3050 using only
+
+118
+00:04:08,253 --> 00:04:11,626
+seventy-one point three megabytes of tensor VRAM,
+
+119
+00:04:11,626 --> 00:04:14,448
+backed by twenty-five passing unit tests.
+
+120
+00:04:15,148 --> 00:04:18,622
+The report is also upfront about remaining limits,
+
+121
+00:04:18,622 --> 00:04:20,428
+like small feet, earmuffs,
+
+122
+00:04:20,428 --> 00:04:22,304
+and glare on clear glasses.
+
+123
+00:04:22,304 --> 00:04:25,131
+Next up are four concrete extensions:
+
+124
+00:04:25,131 --> 00:04:26,812
+fine-tuning Model 2 on
+
+125
+00:04:26,812 --> 00:04:29,257
+pre-blurred COEP workshop clips,
+
+126
+00:04:29,257 --> 00:04:31,702
+compiling TensorRT FP16 engines,
+
+127
+00:04:31,702 --> 00:04:35,217
+adding an asynchronous Qwen2.5-VL verification
+
+128
+00:04:35,217 --> 00:04:37,892
+gate for borderline eyewear alerts,
+
+129
+00:04:37,892 --> 00:04:40,490
+and driving physical ESP32 warning
+
+130
+00:04:40,490 --> 00:04:42,782
+beacons inside welding booths.
+
+131
+00:04:42,782 --> 00:04:45,110
+From the entire team and Doctor S.
+
+132
+00:04:45,110 --> 00:04:45,674
+S.
+
+133
+00:04:45,674 --> 00:04:48,774
+Mohite at COEP Technological University,
+
+134
+00:04:48,774 --> 00:04:50,712
+Pune—thanks for watching.

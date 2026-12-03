@@ -1,0 +1,43 @@
+{
+  "engine": "edge",
+  "voice": "en-US-AndrewNeural",
+  "rate": "+2%",
+  "voices": {
+    "andrew": { "voice": "en-US-AndrewNeural", "rate": "+2%" },
+    "ava": { "voice": "en-US-AvaNeural", "rate": "+2%" }
+  },
+  "beats": {
+    "b01_hook": {
+      "speaker": "andrew",
+      "text": "Picture a university machine shop with [[batch]]twenty to forty students running lathes, grinders, and arc welders at the same time. One instructor simply cannot keep eyes on every workstation. [[title]]Today we are walking through a B.Tech capstone from COEP Technological University, Pune: Real-Time PPE Compliance Monitoring Using Object Tracking and Visibility-Aware Video Analytics, [[team]]built by More Kshitij, Patadiya Vishesh, Tanpure Anushka, and Waghchaure Saraswati under Doctor S. S. Mohite."
+    },
+    "b02_problem": {
+      "speaker": "ava",
+      "text": "So why did a standard object detector fail in a real lab? Three big reasons broke naive prototypes immediately. [[storms]]First, overhead lighting flicker and one-frame tool occlusions trigger nonstop alert storms. [[waist]]Second, waist-up camera angles hide students' feet, so simple absence rules spam false missing-shoe alarms. [[privacy]]And third, saving raw unblurred snapshots or running facial recognition violates basic campus privacy."
+    },
+    "b03_dataset": {
+      "speaker": "andrew",
+      "text": "To fix domain mismatch, the team dropped construction-only hardhat datasets and scanned [[raw]]thirty-six thousand four hundred sixty images across six industrial and laboratory sources. [[clean]]After polygon-to-box sanitization and SHA-256 deduplication, they kept fourteen thousand five hundred ninety-two unique images, split eighty-ten-ten per source. [[anchors]]Then came the key design move: ten canonical classes split into four anatomical visibility anchors—person, face, hands, and foot—[[ppe]]and six laboratory PPE classes."
+    },
+    "b04_teachers": {
+      "speaker": "ava",
+      "text": "Wait—no single public dataset labels all ten of those classes, right? [[bias]]Exactly. Merging them raw creates missing-label noise. So the team built a train-only two-teacher bridge. [[ta]]Teacher A, trained on SH17, projected missing faces, hands, and shoes onto laboratory scenes. [[tb]]Teacher B, trained on lab coats at zero point nine seven seven validation AP, projected aprons back onto industrial scenes, [[gain]]adding seven thousand eighty-nine boxes while keeping validation and test splits one hundred percent human ground truth."
+    },
+    "b05_hysteresis": {
+      "speaker": "andrew",
+      "text": "That is where the visibility gate comes in. At runtime, every required item resolves to one of three states: [[comp]]compliant, [[viol]]violation, or [[notvis]]not visible. If a student's feet sit within fifteen pixels of the bottom edge or behind a lathe bed, footwear checks move to not visible instead of firing a false alarm. [[apron]]Expanding the apron zone to fifteen through eighty-five percent of person height also stopped false missing-coat alerts. [[ablation]]Paired with strict logical OR checks and a two-second, seventy-five percent sliding window, alert storms dropped by ninety-eight point two four percent—from two thousand six hundred sixteen down to just forty-six."
+    },
+    "b06_arch": {
+      "speaker": "ava",
+      "text": "Now look at how it stays fast and private in production. [[hotpath]]Inside the edge worker, a drop-oldest ring buffer feeds YOLO26s and ByteTrack at four frames per second with purely anonymous track IDs. [[blur]]Before any frame touches disk or streams to the browser, a fifty-one by fifty-one Gaussian blur anonymizes every face—with an upper twenty-five percent fallback and forty-eight-hour automatic cleanup. [[dual]]Even better, the exact same pipeline runs locally on an RTX 3050 workstation or remotely from a zero-GPU classroom PC over Caddy WebSocket TLS."
+    },
+    "b07_console": {
+      "speaker": "andrew",
+      "text": "All of that streams into a thin React and TypeScript Command Center with zero machine-learning code in the browser. [[overview]]Operations Overview pairs a continuous welding and machining bay with an on-demand live webcam toggle. [[triage]]Incident Triage gives staff blurred thumbnails, bulk actions, and offline audio chimes, while [[analytics]]Compliance Analytics exports shift audits from SQLite WAL. [[metrics]]On one thousand four hundred fifty-seven unseen test images, the detector reached zero point seven zero zero four mAP at zero point five—including zero point nine one five on apron coats, zero point nine zero five on welding helmets, and zero point eight five five on gloves—[[bench]]running at sixty-three point five FPS in FP32 and fifty-six point eight FPS in FP16 on an RTX 3050 using only seventy-one point three megabytes of tensor VRAM, backed by twenty-five passing unit tests."
+    },
+    "b08_closing": {
+      "speaker": "ava",
+      "text": "The report is also upfront about remaining limits, like small feet, earmuffs, and glare on clear glasses. [[m2]]Next up are four concrete extensions: fine-tuning Model 2 on pre-blurred COEP workshop clips, [[trt]]compiling TensorRT FP16 engines, [[vlm]]adding an asynchronous Qwen2.5-VL verification gate for borderline eyewear alerts, [[esp]]and driving physical ESP32 warning beacons inside welding booths. [[end]]From the entire team and Doctor S. S. Mohite at COEP Technological University, Pune—thanks for watching."
+    }
+  }
+}

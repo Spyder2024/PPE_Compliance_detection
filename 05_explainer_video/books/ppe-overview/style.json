@@ -1,0 +1,55 @@
+{
+  "schema": 1,
+  "tier": "documentary",
+  "book": {
+    "title": "Real-Time PPE Compliance Monitoring Using Object Tracking and Visibility-Aware Video Analytics",
+    "slug": "ppe-overview",
+    "language": "en",
+    "readers": "COEP Mechanical Engineering examiners, faculty, and industrial safety engineers",
+    "pilot": "ch01"
+  },
+  "words": "NotebookLM Video Overview-style animated explainer (1920x1080, 16:9, ~3.5 min), crisp light slate #F8FAFC canvas, white cards with 1px #E2E8F0 borders, COEP Navy #1E3A5F, Teal #0D9488, Crimson #DC2626, progressive beat reveals on trigger words, two-host conversational narration (Andrew & Ava), 100% verified metrics from COEP_End_Semester_PPE_Report.pdf.",
+  "angle": {
+    "point": "Raw PPE object detectors fail in real campus workshops due to alert storms, waist-up false shoe alarms, and privacy risks; visibility-aware 3-state gating, 2-teacher pseudo-labeling, 2.0s hysteresis, and pre-write face blur solve all three on a commodity RTX 3050.",
+    "must_include": [
+      "COEP crest on opening and closing frames",
+      "6-source 14,592-image 10-class visibility taxonomy",
+      "2-teacher +7,089 train-only pseudo-labeling (0.977 val AP@0.5)",
+      "98.24% alert storm reduction (2,616 -> 46)",
+      "51x51 Gaussian face blur + Local RTX 3050 vs Cloud Zero-GPU Agent",
+      "0.7004 mAP@0.5, 63.50 FPS FP32 / 56.76 FPS FP16 (71.3 MB VRAM), 25/25 unit tests"
+    ]
+  },
+  "look": {
+    "ground": "#F8FAFC",
+    "surface": "#FFFFFF",
+    "primary": "#1E3A5F",
+    "secondary": "#0D9488",
+    "alert": "#DC2626",
+    "text": "#0F172A",
+    "fonts": "Inter / system sans-serif + JetBrains Mono"
+  },
+  "voice": {
+    "engine": "edge",
+    "voices": {
+      "andrew": "en-US-AndrewNeural",
+      "ava": "en-US-AvaNeural"
+    },
+    "rate": "+2%"
+  },
+  "pacing": {
+    "minutes": 3.5,
+    "beats": 8
+  },
+  "music": {
+    "track": "audio/bgm/ambient.mp3",
+    "source": "Synthesized minimalist ambient chord bed (royalty-free, ducked under narration)"
+  },
+  "models": {
+    "script": "host default",
+    "pictures": "verified report figures",
+    "beats": "host default",
+    "checks": "lint.py + export.py",
+    "director": "host default"
+  }
+}

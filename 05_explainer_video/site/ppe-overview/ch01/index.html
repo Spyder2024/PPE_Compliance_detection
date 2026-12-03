@@ -1,0 +1,315 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Real-Time PPE Compliance Monitoring — Video Overview</title>
+<link rel="stylesheet" href="../lib/engine.css">
+<link rel="expect" href="#bar" blocking="render">
+</head>
+<body>
+<script src="../lib/engine.js"></script>
+<script src="../lib/film.js"></script>
+<script src="audio/en/timings.js"></script>
+<script src="../img/art.js"></script>
+<script>
+'use strict';
+const CHAPTER = {
+  number: 1,
+  title: 'Real-Time PPE Compliance Monitoring',
+  minutes: 4,
+  language: 'en',
+  lead: false
+};
+
+const BEATS = [
+  /* ── BEAT 1: Hook & Title ── */
+  ['b01_hook', 'Hook & Title', (m, D) => {
+    const p = panel(0);
+    mk('rect', { x: 0, y: 0, width: 20, height: SH, fill: NB_NAVY }, p);
+    mk('rect', { x: 20, y: 0, width: 8, height: SH, fill: NB_TEAL }, p);
+
+    // Prominent COEP Logo + Institution header
+    if (ART.coep_logo) {
+      const [lw, lh] = ART.coep_logo;
+      const h = 155, w = lw * (h / lh);
+      const lg = G(p, { x: 88, y: 66, o: 0 });
+      mk('image', { href: '../img/coep_logo.webp', x: 0, y: 0, width: w, height: h }, lg);
+      tw(lg, { o: 1 }, 0.1, 0.6, out);
+    }
+    const inst = G(p, { x: 268, y: 102, o: 0 });
+    T(inst, 'COEP TECHNOLOGICAL UNIVERSITY, PUNE', { x: 0, y: 0, size: 24, fill: NB_NAVY, font: NB_SANS, weight: 700 });
+    T(inst, 'Department of Mechanical Engineering  |  B.Tech in Robotics & AI', { x: 0, y: 34, size: 19, fill: NB_MUTED, font: NB_SANS });
+    mk('rect', { x: 0, y: 54, width: 295, height: 32, rx: 6, fill: '#F0FDFA', stroke: NB_TEAL, 'stroke-width': 1.5 }, inst);
+    T(inst, 'FINAL-YEAR CAPSTONE  ·  DEC 2026', { x: 14, y: 76, size: 14, fill: NB_TEAL, font: NB_MONO, weight: 700 });
+    tw(inst, { o: 1 }, 0.25, 0.55, out);
+
+    // Batch stat pill appears right on [[batch]]
+    nbKpi(p, '20–40', 'Students / Lab Batch', 1230, 82, 300, 104, m('batch'), { bg: NB_NAVY });
+
+    // Main title reveals on [[title]]
+    const ti = G(p, { x: 88, y: 315, o: 0 });
+    T(ti, 'Real-Time PPE Compliance Monitoring', { x: 0, y: 0, size: 52, fill: NB_NAVY, font: NB_SANS, weight: 700 });
+    T(ti, 'Using Object Tracking and Visibility-Aware Video Analytics', { x: 0, y: 62, size: 35, fill: NB_TEAL, font: NB_SANS, weight: 700 });
+    tw(ti, { y: 295, o: 1 }, m('title'), 0.65, out);
+
+    // Team + Guide card reveals on [[team]]
+    const tc = nbCard(p, 88, 465, 1442, 260, m('team'), { r: 18, stroke: '#CBD5E1' });
+    T(tc, 'PROJECT TEAM', { x: 36, y: 40, size: 15, fill: NB_TEAL, font: NB_MONO, weight: 700 });
+    const members = [
+      ['More Kshitij', 'MIS-612302037'], ['Patadiya Vishesh', 'MIS-612302042'],
+      ['Tanpure Anushka', 'MIS-612302062'], ['Waghchaure Saraswati', 'MIS-612302067']
+    ];
+    members.forEach(([nm, mis], i) => {
+      const cx = 36 + (i % 2) * 430, cy = 88 + Math.floor(i / 2) * 76;
+      T(tc, nm, { x: cx, y: cy, size: 24, fill: NB_TEXT, font: NB_SANS, weight: 700 });
+      T(tc, mis, { x: cx, y: cy + 28, size: 16, fill: NB_MUTED, font: NB_MONO });
+    });
+    mk('line', { x1: 930, y1: 30, x2: 930, y2: 230, stroke: NB_BORDER, 'stroke-width': 2 }, tc);
+    T(tc, 'PROJECT GUIDE', { x: 970, y: 40, size: 15, fill: NB_TEAL, font: NB_MONO, weight: 700 });
+    T(tc, 'Dr. S. S. Mohite', { x: 970, y: 92, size: 30, fill: NB_NAVY, font: NB_SANS, weight: 700 });
+    T(tc, 'Department of Mechanical Engineering', { x: 970, y: 132, size: 18, fill: NB_MUTED, font: NB_SANS });
+    T(tc, 'COEP Technological University, Pune', { x: 970, y: 160, size: 18, fill: NB_MUTED, font: NB_SANS });
+  }],
+
+  /* ── BEAT 2: Why Raw Detectors Fail ── */
+  ['b02_problem', 'Why Raw Detectors Fail', (m, D) => {
+    const p = panel(0);
+    nbChrome(p, 2, 8, 'Problem Statement', 'Why Standard PPE Detectors Fail in Real Labs');
+
+    const c1 = nbCard(p, 56, 165, 472, 575, m('storms'), { stroke: NB_RED, sw: 2 });
+    mk('rect', { x: 28, y: 28, width: 76, height: 46, rx: 8, fill: NB_RED }, c1);
+    T(c1, '01', { x: 66, y: 60, size: 26, fill: '#FFFFFF', font: NB_MONO, weight: 700, anchor: 'middle' });
+    T(c1, 'Alert Storms', { x: 28, y: 118, size: 28, fill: NB_TEXT, font: NB_SANS, weight: 700 });
+    nbTextLines(c1, [
+      'Overhead fluorescent flicker and',
+      'brief 1-frame tool occlusions',
+      'trigger dozens of duplicate',
+      'alerts per minute per worker.'
+    ], 28, 175, { size: 20, lh: 32, fill: NB_MUTED });
+    mk('rect', { x: 28, y: 465, width: 416, height: 68, rx: 10, fill: '#FEF2F2', stroke: NB_RED, 'stroke-width': 1.5 }, c1);
+    T(c1, 'Outcome: Instructor alert fatigue', { x: 46, y: 506, size: 19, fill: NB_RED, font: NB_SANS, weight: 700 });
+    sfx('audio/sfx/pop.mp3', m('storms'), 0.2);
+
+    const c2 = nbCard(p, 564, 165, 472, 575, m('waist'), { stroke: '#D97706', sw: 2 });
+    mk('rect', { x: 28, y: 28, width: 76, height: 46, rx: 8, fill: '#D97706' }, c2);
+    T(c2, '02', { x: 66, y: 60, size: 26, fill: '#FFFFFF', font: NB_MONO, weight: 700, anchor: 'middle' });
+    T(c2, 'Waist-Up False Alarms', { x: 28, y: 118, size: 28, fill: NB_TEXT, font: NB_SANS, weight: 700 });
+    nbTextLines(c2, [
+      'Lathe & bench cameras crop out',
+      'lower limbs. Naive absence rules',
+      'spam false missing_safety_shoes',
+      'whenever feet leave the frame.'
+    ], 28, 175, { size: 20, lh: 32, fill: NB_MUTED });
+    mk('rect', { x: 28, y: 465, width: 416, height: 68, rx: 10, fill: '#FFFBEB', stroke: '#D97706', 'stroke-width': 1.5 }, c2);
+    T(c2, 'Outcome: Constant false shoe alerts', { x: 46, y: 506, size: 19, fill: '#B45309', font: NB_SANS, weight: 700 });
+    sfx('audio/sfx/pop.mp3', m('waist'), 0.2);
+
+    const c3 = nbCard(p, 1072, 165, 472, 575, m('privacy'), { stroke: NB_NAVY, sw: 2 });
+    mk('rect', { x: 28, y: 28, width: 76, height: 46, rx: 8, fill: NB_NAVY }, c3);
+    T(c3, '03', { x: 66, y: 60, size: 26, fill: '#FFFFFF', font: NB_MONO, weight: 700, anchor: 'middle' });
+    T(c3, 'Campus Privacy Risks', { x: 28, y: 118, size: 28, fill: NB_TEXT, font: NB_SANS, weight: 700 });
+    nbTextLines(c3, [
+      'Saving identifiable student faces',
+      'or running biometric Re-ID',
+      'networks conflicts directly with',
+      'university Privacy by Design.'
+    ], 28, 175, { size: 20, lh: 32, fill: NB_MUTED });
+    mk('rect', { x: 28, y: 465, width: 416, height: 68, rx: 10, fill: '#EFF6FF', stroke: NB_NAVY, 'stroke-width': 1.5 }, c3);
+    T(c3, 'Outcome: Unusable in campus labs', { x: 46, y: 506, size: 19, fill: NB_NAVY, font: NB_SANS, weight: 700 });
+    sfx('audio/sfx/pop.mp3', m('privacy'), 0.2);
+  }],
+
+  /* ── BEAT 3: 6-Source Corpus & 10-Class Taxonomy ── */
+  ['b03_dataset', '6-Source Corpus & 10-Class Taxonomy', (m, D) => {
+    const p = panel(0);
+    nbChrome(p, 3, 8, 'Dataset Engineering', '6-Source Corpus & 10-Class Visibility Taxonomy');
+
+    const fSamples = nbFrame(p, 'fig_3_3_dataset_samples', 56, 150, 910, 610, 0.3, { pushEnd: m('clean') });
+    const fSplits = nbFrame(p, 'fig_3_1_dataset_splits', 56, 150, 910, 610, m('clean'), { pushEnd: D });
+    hide(fSamples, m('clean'), 0.6);
+
+    nbKpi(p, '36,460 -> 14,592', 'Unique Deduplicated Images (80/10/10)', 995, 150, 549, 112, m('raw'), { bg: NB_NAVY });
+
+    const cAnc = nbCard(p, 995, 286, 549, 200, m('anchors'), { fill: '#EFF6FF', stroke: NB_NAVY, sw: 1.8 });
+    T(cAnc, '4 ANATOMICAL VISIBILITY ANCHORS (0-3)', { x: 24, y: 36, size: 16, fill: NB_NAVY, font: NB_MONO, weight: 700 });
+    nbTextLines(cAnc, [
+      '0: person          1: face (blur + head gate)',
+      '2: hands           3: foot (shoes gate)'
+    ], 24, 82, { size: 18, lh: 36, fill: NB_TEXT, font: NB_MONO });
+
+    const cPpe = nbCard(p, 995, 506, 549, 254, m('ppe'), { fill: '#F0FDFA', stroke: NB_TEAL, sw: 1.8 });
+    T(cPpe, '6 LAB PPE CLASSES (4-9)', { x: 24, y: 36, size: 16, fill: NB_TEAL, font: NB_MONO, weight: 700 });
+    nbTextLines(cPpe, [
+      '4: safety_glasses     5: apron_coat',
+      '6: gloves             7: safety_shoes',
+      '8: welding_helmet     9: earmuffs'
+    ], 24, 84, { size: 18, lh: 38, fill: NB_TEXT, font: NB_MONO });
+    T(cPpe, 'Mendeley (construction-only) excluded', { x: 24, y: 224, size: 16, fill: NB_MUTED, font: NB_SANS, weight: 600 });
+  }],
+
+  /* ── BEAT 4: 2-Teacher Bidirectional Pseudo-Labeling ── */
+  ['b04_teachers', '2-Teacher Pseudo-Labeling', (m, D) => {
+    const p = panel(0);
+    nbChrome(p, 4, 8, 'Cross-Dataset Bridging', 'Train-Only 2-Teacher Bidirectional Pseudo-Labeling');
+
+    nbFrame(p, 'fig_3_2_pseudo_labeling', 56, 150, 950, 620, 0.3, { pushEnd: D });
+
+    const tA = nbCard(p, 1034, 150, 510, 175, m('ta'), { stroke: NB_NAVY, sw: 2 });
+    T(tA, 'TEACHER A  ·  SH17 Specialist', { x: 24, y: 36, size: 16, fill: NB_NAVY, font: NB_MONO, weight: 700 });
+    nbTextLines(tA, [
+      'Projected missing person, face, hands,',
+      'safety_shoes & safety_glasses onto',
+      '5,282 non-SH17 training images.'
+    ], 24, 76, { size: 18, lh: 29, fill: NB_MUTED });
+
+    const tB = nbCard(p, 1034, 345, 510, 175, m('tb'), { stroke: NB_TEAL, sw: 2 });
+    T(tB, 'TEACHER B  ·  0.977 Val AP@0.5', { x: 24, y: 36, size: 16, fill: NB_TEAL, font: NB_MONO, weight: 700 });
+    nbTextLines(tB, [
+      'Trained on lab/apron splits; projected',
+      'missing apron_coat boxes onto 1,730',
+      'SH17, welding & Kaggle train images.'
+    ], 24, 76, { size: 18, lh: 29, fill: NB_MUTED });
+
+    nbKpi(p, '+7,089 Boxes', 'Train Split Only (80,943 -> 88,032) · 100% Human Val/Test', 1034, 540, 510, 120, m('gain'), { bg: NB_NAVY });
+    const gNote = nbCard(p, 1034, 678, 510, 92, m('gain') + 0.3, { fill: '#F0FDFA', stroke: NB_TEAL });
+    T(gNote, 'Strict Gates: conf >= 0.65  |  IoU < 0.45', { x: 24, y: 38, size: 17, fill: NB_TEAL, font: NB_MONO, weight: 700 });
+    T(gNote, 'Zero synthetic labels in Val (1,460) or Test (1,457)', { x: 24, y: 70, size: 16, fill: NB_TEXT, font: NB_SANS, weight: 600 });
+  }],
+
+  /* ── BEAT 5: Visibility Gate & 98.24% Alert Reduction ── */
+  ['b05_hysteresis', 'Visibility Gate & Hysteresis', (m, D) => {
+    const p = panel(0);
+    nbChrome(p, 5, 8, 'Spatial-Temporal Engine', '3-State Visibility Gate & 2.0s Sliding-Window Hysteresis');
+
+    const s1 = nbCard(p, 56, 150, 740, 132, m('comp'), { fill: '#F0FDFA', stroke: NB_TEAL, sw: 2 });
+    mk('rect', { x: 22, y: 18, width: 170, height: 34, rx: 7, fill: NB_TEAL }, s1);
+    T(s1, 'COMPLIANT', { x: 107, y: 41, size: 17, fill: '#FFFFFF', font: NB_MONO, weight: 700, anchor: 'middle' });
+    nbTextLines(s1, ['Required PPE matched in anatomical sub-zone (IoA >= 0.30).'], 22, 82, { size: 18, fill: NB_TEXT });
+
+    const s2 = nbCard(p, 56, 298, 740, 132, m('viol'), { fill: '#FEF2F2', stroke: NB_RED, sw: 2 });
+    mk('rect', { x: 22, y: 18, width: 170, height: 34, rx: 7, fill: NB_RED }, s2);
+    T(s2, 'VIOLATION', { x: 107, y: 41, size: 17, fill: '#FFFFFF', font: NB_MONO, weight: 700, anchor: 'middle' });
+    nbTextLines(s2, ['Anchor visible & PPE absent under strict logical OR -> buffered.'], 22, 82, { size: 18, fill: NB_TEXT });
+
+    const s3 = nbCard(p, 56, 446, 740, 140, m('notvis'), { fill: '#F1F5F9', stroke: NB_MUTED, sw: 2 });
+    mk('rect', { x: 22, y: 18, width: 170, height: 34, rx: 7, fill: NB_MUTED }, s3);
+    T(s3, 'NOT_VISIBLE', { x: 107, y: 41, size: 17, fill: '#FFFFFF', font: NB_MONO, weight: 700, anchor: 'middle' });
+    nbTextLines(s3, ['Edge-clipped (15 px) or anchor occluded -> skipped cleanly.'], 22, 82, { size: 18, fill: NB_TEXT });
+
+    const s4 = nbCard(p, 56, 602, 740, 168, m('apron'), { fill: NB_NAVY, stroke: NB_NAVY });
+    T(s4, 'EXPANDED APRON OVERLAP + HYSTERESIS', { x: 24, y: 36, size: 15, fill: '#5EEAD4', font: NB_MONO, weight: 700 });
+    nbTextLines(s4, [
+      'apron_coat: 0.15-0.85 h_p  |  Overlap_min >= 0.25',
+      'Window W = 2.0 s  |  Ratio >= 75%  |  Cooldown = 60 s',
+      'Ablation: 98.24% Alert Reduction (2,616 -> 46)'
+    ], 24, 74, { size: 18, lh: 32, fill: '#FFFFFF', font: NB_MONO });
+
+    nbFrame(p, 'fig_6_5_ablation_reduction', 824, 150, 720, 620, m('ablation'), { pushEnd: D });
+    sfx('audio/sfx/pop.mp3', m('ablation'), 0.25);
+  }],
+
+  /* ── BEAT 6: Edge Architecture, Privacy Blur & Dual Deployment ── */
+  ['b06_arch', 'Edge Architecture & Privacy', (m, D) => {
+    const p = panel(0);
+    nbChrome(p, 6, 8, 'Production Architecture', 'Edge Hot Path, Pre-Write Face Blur & Dual Deployment');
+
+    const fArch = nbFrame(p, 'fig_4_1_architecture', 56, 150, 1488, 520, m('hotpath'), { pushEnd: m('blur') });
+    const gArchNote = nbCard(p, 56, 688, 1488, 82, m('hotpath'), { fill: NB_NAVY, stroke: NB_NAVY });
+    T(gArchNote, 'Drop-Oldest Ring Buffer (maxsize=1)  ·  4 FPS Paced  ·  ByteTrack Anonymous IDs  ·  SQLite WAL', { x: 32, y: 48, size: 20, fill: '#FFFFFF', font: NB_MONO, weight: 700 });
+
+    // Dissolve to Privacy Blur on [[blur]]
+    hide(fArch, m('blur'), 0.45);
+    hide(gArchNote, m('blur'), 0.45);
+    const fBlur = nbFrame(p, 'fig_5_4_privacy_blur_overlay', 56, 150, 920, 610, m('blur'), { pushEnd: m('dual') });
+    const gPriv = nbCard(p, 1004, 150, 540, 610, m('blur'), { stroke: NB_TEAL, sw: 2 });
+    T(gPriv, 'PRIVACY BY DESIGN', { x: 28, y: 46, size: 20, fill: NB_TEAL, font: NB_MONO, weight: 700 });
+    nbTextLines(gPriv, [
+      '• Zero facial recognition anywhere.',
+      '• Pre-write 51x51 Gaussian face blur.',
+      '• Upper-25% person-box fallback.',
+      '• 48-hour automatic TTL cleanup.',
+      '• Constant-time X-API-Key auth.',
+      '• 8/8 security audit items fixed.'
+    ], 28, 108, { size: 21, lh: 52, fill: NB_TEXT });
+    sfx('audio/sfx/pop.mp3', m('blur'), 0.22);
+
+    // Dissolve to Dual Deployment on [[dual]]
+    hide(fBlur, m('dual'), 0.45);
+    hide(gPriv, m('dual'), 0.45);
+    nbFrame(p, 'fig_4_2_deployment_topology', 56, 150, 1488, 520, m('dual'), { pushEnd: D });
+    const gDualNote = nbCard(p, 56, 688, 1488, 82, m('dual'), { fill: NB_TEAL, stroke: NB_TEAL });
+    T(gDualNote, 'Method 1: Local RTX 3050 Workstation   |   Method 2: Zero-GPU Lab Capture Agent -> Caddy WSS TLS -> Cloud GPU', { x: 28, y: 48, size: 19, fill: '#FFFFFF', font: NB_MONO, weight: 700 });
+  }],
+
+  /* ── BEAT 7: React Command Center & Verified Results ── */
+  ['b07_console', 'Command Center & Results', (m, D) => {
+    const p = panel(0);
+    nbChrome(p, 7, 8, 'Console & Benchmarks', 'React Command Center & Verified RTX 3050 Results');
+
+    const f1 = nbFrame(p, 'fig_5_1_dashboard_overview', 56, 146, 1488, 610, m('overview'), { pushEnd: m('triage') });
+    hide(f1, m('triage'), 0.45);
+    const f2 = nbFrame(p, 'fig_5_2_incident_triage', 56, 146, 1488, 610, m('triage'), { pushEnd: m('analytics') });
+    hide(f2, m('analytics'), 0.45);
+    const f3 = nbFrame(p, 'fig_5_3_analytics_audit', 56, 146, 1488, 610, m('analytics'), { pushEnd: m('metrics') });
+    hide(f3, m('metrics'), 0.45);
+
+    // Verified Metrics & RTX 3050 Benchmarks reveal on [[metrics]] & [[bench]]
+    nbKpi(p, '0.7004', 'Held-Out mAP@0.5', 56, 146, 280, 102, m('metrics'), { bg: NB_NAVY });
+    nbKpi(p, '0.9150', 'apron_coat AP@0.5', 358, 146, 280, 102, m('metrics') + 0.5, { bg: NB_TEAL });
+    nbKpi(p, '0.9049', 'welding_helmet AP', 660, 146, 280, 102, m('metrics') + 1.0, { bg: NB_NAVY });
+    nbKpi(p, '63.50 FPS', 'FP32 (15.75 ms)', 962, 146, 280, 102, m('bench'), { bg: NB_TEAL });
+    nbKpi(p, '71.3 MB', 'FP16 VRAM · 25/25 Tests', 1264, 146, 280, 102, m('bench') + 0.6, { bg: NB_NAVY });
+
+    nbFrame(p, 'fig_6_4_per_class_metrics', 56, 270, 860, 500, m('metrics'), { pushEnd: D });
+    nbFrame(p, 'crop_cm', 944, 270, 600, 500, m('bench'), { pushEnd: D });
+  }],
+
+  /* ── BEAT 8: Future Scope & Closing ── */
+  ['b08_closing', 'Future Scope & Closing', (m, D) => {
+    const p = panel(0);
+    nbChrome(p, 8, 8, 'Roadmap & Credits', 'Future Scope & Campus Deployment Roadmap', { showLogo: false });
+
+    const r1 = nbCard(p, 56, 155, 450, 260, m('m2'), { stroke: NB_NAVY, sw: 2 });
+    T(r1, '01  ·  COEP Model 2 & Apd 300', { x: 24, y: 40, size: 20, fill: NB_NAVY, font: NB_SANS, weight: 700 });
+    nbTextLines(r1, ['Fine-tune on pre-blurred COEP', 'lathe & welding clips; run', 'Apd 300 OOD generalization', 'benchmark for eyewear & shoes.'], 24, 92, { size: 18, lh: 30, fill: NB_MUTED });
+
+    const r2 = nbCard(p, 530, 155, 450, 260, m('trt'), { stroke: NB_TEAL, sw: 2 });
+    T(r2, '02  ·  TensorRT FP16 Export', { x: 24, y: 40, size: 20, fill: NB_TEAL, font: NB_SANS, weight: 700 });
+    nbTextLines(r2, ['Compile universal_best.engine', 'from our exported ONNX graph', 'for higher multi-bay camera', 'density on edge workstations.'], 24, 92, { size: 18, lh: 30, fill: NB_MUTED });
+
+    const r3 = nbCard(p, 56, 440, 450, 260, m('vlm'), { stroke: NB_TEAL, sw: 2 });
+    T(r3, '03  ·  Async Qwen2.5-VL Gate', { x: 24, y: 40, size: 20, fill: NB_TEAL, font: NB_SANS, weight: 700 });
+    nbTextLines(r3, ['Off-loop VLM verification on', 'post-hysteresis NEW blurred', 'snapshots to double-check', 'borderline clear safety glasses.'], 24, 92, { size: 18, lh: 30, fill: NB_MUTED });
+
+    const r4 = nbCard(p, 530, 440, 450, 260, m('esp'), { stroke: NB_NAVY, sw: 2 });
+    T(r4, '04  ·  ESP32 / MQTT Beacon', { x: 24, y: 40, size: 20, fill: NB_NAVY, font: NB_SANS, weight: 700 });
+    nbTextLines(r4, ['Drive physical stack-lights', 'or localized acoustic beacons', 'inside welding booths for', 'immediate floor feedback.'], 24, 92, { size: 18, lh: 30, fill: NB_MUTED });
+
+    // Closing COEP Brand & Team Card
+    const close = nbCard(p, 1014, 155, 530, 545, m('end'), { fill: NB_NAVY, stroke: NB_NAVY, r: 20 });
+    if (ART.coep_logo) {
+      const [lw, lh] = ART.coep_logo;
+      const h = 148, w = lw * (h / lh);
+      mk('image', { href: '../img/coep_logo.webp', x: (530 - w) / 2, y: 36, width: w, height: h }, close);
+    }
+    T(close, 'Thank You for Watching', { x: 265, y: 228, size: 30, fill: '#FFFFFF', font: NB_SANS, weight: 700, anchor: 'middle' });
+    T(close, 'COEP Technological University, Pune', { x: 265, y: 268, size: 18, fill: '#5EEAD4', font: NB_SANS, weight: 600, anchor: 'middle' });
+    mk('line', { x1: 42, y1: 298, x2: 488, y2: 298, stroke: '#475569', 'stroke-width': 1.5 }, close);
+    T(close, 'Guide: Dr. S. S. Mohite', { x: 265, y: 336, size: 20, fill: '#FFFFFF', font: NB_SANS, weight: 700, anchor: 'middle' });
+    nbTextLines(close, [
+      'More Kshitij          (612302037)',
+      'Patadiya Vishesh      (612302042)',
+      'Tanpure Anushka       (612302062)',
+      'Waghchaure Saraswati  (612302067)'
+    ], 58, 384, { size: 16, lh: 32, fill: '#E2E8F0', font: NB_MONO });
+  }]
+].map(([id, title, run, extra]) => ({ id, title, run, ...extra }));
+
+// Subtle ambient background music ducked well below narration
+music('audio/bgm/ambient.mp3', ['b01_hook', 'b02_problem', 'b03_dataset', 'b04_teachers', 'b05_hysteresis', 'b06_arch', 'b07_console', 'b08_closing'], 0.14, 2.5);
+
+Promise.all(['600 40px Oswald', '400 40px "EB Garamond"'].map(f => document.fonts.load(f))).then(boot);
+</script>
+</body>
+</html>
