@@ -158,7 +158,7 @@ COEP TECHNOLOGICAL UNIVERSITY, PUNE\par}
 {\fontsize{13}{17}\selectfont\bfseries
 Shivaji Nagar, Pune -- 411005, Maharashtra\par}
 
-\vfill
+\vspace{0.85cm}
 {\fontsize{14}{18}\selectfont\bfseries December, 2026\par}
 \end{titlepage}
 
@@ -214,7 +214,7 @@ COEP TECHNOLOGICAL UNIVERSITY, PUNE\par}
 {\fontsize{13}{17}\selectfont\bfseries
 Shivaji Nagar, Pune -- 411005, Maharashtra\par}
 
-\vfill
+\vspace{0.85cm}
 {\fontsize{14}{18}\selectfont\bfseries December, 2026\par}
 \end{titlepage}
 
@@ -229,6 +229,8 @@ Shivaji Nagar, Pune -- 411005, Maharashtra\par}
 % ============================================================================
 \clearpage
 \thispagestyle{plain}
+\addtocontents{toc}{\protect\noindent\textbf{Title}\hfill\textbf{Page}\par\vspace{4pt}}
+\addcontentsline{toc}{chapter}{Declaration}
 \begin{center}
 {\fontsize{14}{18}\selectfont\bfseries DECLARATION\par}
 \end{center}
@@ -261,6 +263,7 @@ Waghchaure Saraswati & 612302067 & \\[0.25cm]
 % ============================================================================
 \clearpage
 \thispagestyle{plain}
+\addcontentsline{toc}{chapter}{Certificate}
 \begin{center}
 \includegraphics[width=2.8cm]{assets/coep_logo.png}\\[0.35cm]
 {\fontsize{14}{18}\selectfont\bfseries COEP TECHNOLOGICAL UNIVERSITY, PUNE}\\[0.15cm]
@@ -274,8 +277,8 @@ Waghchaure Saraswati & 612302067 & \\[0.25cm]
 \begin{center}
 \begin{singlespacing}
 \begin{tabular}{ll}
-More Kshitij (MIS--612302037) & Patadiya Vishesh (MIS--612302042) \\
-Tanpure Anushka (MIS--612302062) & Waghchaure Saraswati (MIS--612302067) \\
+\textbf{More Kshitij (MIS--612302037)} & \textbf{Patadiya Vishesh (MIS--612302042)} \\
+\textbf{Tanpure Anushka (MIS--612302062)} & \textbf{Waghchaure Saraswati (MIS--612302067)} \\
 \end{tabular}
 \end{singlespacing}
 \end{center}
@@ -302,6 +305,7 @@ COEP Technological University, Pune & \\
 % ============================================================================
 \clearpage
 \thispagestyle{plain}
+\addcontentsline{toc}{chapter}{Approval Sheet}
 \begin{center}
 {\fontsize{14}{18}\selectfont\bfseries APPROVAL SHEET\par}
 \end{center}
@@ -331,7 +335,6 @@ Department of Mechanical Engineering & COEP Technological University, Pune \\
 % ============================================================================
 \clearpage
 \thispagestyle{plain}
-\addtocontents{toc}{\protect\noindent\textbf{Title}\hfill\textbf{Page}\par\vspace{4pt}}
 \addcontentsline{toc}{chapter}{Acknowledgement}
 \begin{center}
 {\fontsize{14}{18}\selectfont\bfseries ACKNOWLEDGEMENT\par}
@@ -471,9 +474,9 @@ WSS & WebSocket Secure \\
 
 \titleformat{\chapter}[display]
   {\centering\fontsize{18}{22}\selectfont\bfseries}
-  {Chapter \thechapter}
+  {\chaptertitlename\ \thechapter}
   {25mm}
-  {\fontsize{18}{22}\selectfont\bfseries}
+  {}
 \titlespacing*{\chapter}{0pt}{50mm}{25mm}
 
 \input{chapters/ch1_intro}

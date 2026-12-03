@@ -1,24 +1,27 @@
 % ============================================================================
-% APPENDICES A1, A2, A3 (AFTER REFERENCES, LISTED IN TOC AS A1, A2, A3)
+% APPENDICES I, II, III (AFTER REFERENCES, LISTED IN TOC AS Appendix I--III)
 % ============================================================================
 \appendix
 \setcounter{chapter}{0}
-\renewcommand{\thechapter}{A\arabic{chapter}}
-\renewcommand{\thesection}{A\arabic{chapter}.\arabic{section}}
-\renewcommand{\thetable}{A\arabic{chapter}.\arabic{table}}
-\renewcommand{\thefigure}{A\arabic{chapter}.\arabic{figure}}
+\renewcommand{\thechapter}{\Roman{chapter}}
+\renewcommand{\thesection}{\Roman{chapter}.\arabic{section}}
+\renewcommand{\thetable}{\Roman{chapter}.\arabic{table}}
+\renewcommand{\thefigure}{\Roman{chapter}.\arabic{figure}}
 
-\titleformat{\chapter}[display]
-  {\centering\fontsize{18}{22}\selectfont\bfseries}
-  {Appendix \thechapter}
-  {25mm}
-  {\fontsize{18}{22}\selectfont\bfseries}
-\titlespacing*{\chapter}{0pt}{50mm}{25mm}
+\newcommand{\appendixchapter}[1]{%
+  \refstepcounter{chapter}%
+  \setcounter{section}{0}\setcounter{table}{0}\setcounter{figure}{0}%
+  \clearpage\thispagestyle{empty}%
+  \addcontentsline{toc}{chapter}{Appendix \thechapter\hspace{0.8em}#1}%
+  \vspace*{50mm}%
+  \begin{center}{\fontsize{18}{22}\selectfont\bfseries Appendix \thechapter\par\vspace{25mm}#1\par}\end{center}%
+  \vspace{25mm}%
+}
 
 % ----------------------------------------------------------------------------
 % APPENDIX I
 % ----------------------------------------------------------------------------
-\chapter{Canonical Class Taxonomy and Camera Configuration}
+\appendixchapter{Canonical Class Taxonomy and Camera Configuration}
 
 \section{Canonical 10-Class Schema (class\_mapping.yaml)}
 All dataset merging, training, evaluation, and edge-worker inference modules consume the single canonical 10-class visibility-gated taxonomy defined in \code{01_dataset/configs/class_mapping.yaml}:
@@ -72,7 +75,7 @@ cameras:
 % ----------------------------------------------------------------------------
 % APPENDIX II
 % ----------------------------------------------------------------------------
-\chapter{FastAPI Endpoint Specification and SQLite WAL Schema}
+\appendixchapter{FastAPI Endpoint Specification and SQLite WAL Schema}
 
 \section{REST and WebSocket API Specification}
 Table~\ref{tab:api_spec} lists all production HTTP and WebSocket endpoints exposed by \code{safety-api} (port 8000) and \code{edge-worker} (port 8001). All mutating routes require the \code{X-API-Key} header whenever \code{INTERNAL_API_KEY} is configured in \code{.env}.
@@ -136,7 +139,7 @@ CREATE INDEX IF NOT EXISTS idx_events_status_created
 % ----------------------------------------------------------------------------
 % APPENDIX III
 % ----------------------------------------------------------------------------
-\chapter{Demonstration and Deployment Commands}
+\appendixchapter{Demonstration and Deployment Commands}
 
 \section{Method 1: Local PC Server Launch (Windows 11 + RTX 3050)}
 Execute the following commands from the repository root using \code{venv_cuda}:
