@@ -1,11 +1,13 @@
 #!/usr/bin/env python3
-"""Build a 40-second, 10 FPS (400-frame) industrial + welding demo video at
-03_deployment/storage/demo_lab_feed.mp4 from held-out 01_dataset/merged/images/test/.
+"""Build a 150-second (2.5-minute), 10 FPS (1,500-frame) industrial + welding demo video
+at 03_deployment/storage/demo_lab_feed.mp4 from 50 diverse held-out test images in
+01_dataset/merged/images/test/ (filtering to images containing >=1 person label).
 
-Mix (0% medical/clinical ppe_by_laboratory):
-  - 45% (180 frames / 6 scenes) ppe_welding (weld_*)
-  - 35% (140 frames / 5 scenes) sh17 industrial floor (sh17_*)
-  - 20% (80 frames / 3 scenes) ppe_detection_ua / masters_lab_ppe workshop aprons (ua_*, mlab_*)
+Exact 50-scene mix (3.0s = 30 frames per scene @ 10 FPS; 0% clinical ppe_by_laboratory):
+  - 40% (20 scenes / 600 frames) ppe_welding (weld_*)
+  - 30% (15 scenes / 450 frames) sh17 industrial floor (sh17_*)
+  - 20% (10 scenes / 300 frames) ppe_detection_ua & masters_lab_ppe (ua_*, mlab_*)
+  - 10% ( 5 scenes / 150 frames) kaggle_ppe_v1 (kag_*)
 """
 
 from __future__ import annotations
@@ -22,6 +24,7 @@ TEST_LBL_DIR = PROJECT_ROOT / "01_dataset" / "merged" / "labels" / "test"
 OUT_VIDEO = PROJECT_ROOT / "03_deployment" / "storage" / "demo_lab_feed.mp4"
 
 FPS = 10
+HOLD_FRAMES = 30  # 3.0 seconds per scene @ 10 FPS
 FRAME_W, FRAME_H = 1280, 720
 IMAGE_SUFFIXES = {".bmp", ".jpeg", ".jpg", ".png", ".webp"}
 
@@ -65,31 +68,21 @@ def build_demo_video(seed: int = 42) -> dict[str, int]:
         if (p.name.startswith("ua_") or p.name.startswith("mlab_"))
         and _has_person_box(TEST_LBL_DIR / f"{p.stem}.txt")
     ]
-    if len(workshop_pool) < 3:
-        workshop_pool = [p for p in all_imgs if p.name.startswith("ua_") or p.name.startswith("mlab_")]
+    kaggle_pool = [p for p in all_imgs if p.name.startswith("kag_") and _has_person_box(TEST_LBL_DIR / f"{p.stem}.txt")]
 
     rng.shuffle(weld_pool)
     rng.shuffle(sh17_pool)
     rng.shuffle(workshop_pool)
+    rng.shuffle(kaggle_pool)
 
-    # 14 scenes totaling exactly 400 frames (40.0s @ 10 FPS)
-    weld_scenes = [(p, 30, "ppe_welding") for p in weld_pool[:6]]           # 180 frames = 45.0%
-    sh17_scenes = [(p, 28, "sh17") for p in sh17_pool[:5]]                  # 140 frames = 35.0%
-    workshop_scenes = [
-        (workshop_pool[0], 27, "workshop_apron"),
-        (workshop_pool[1], 27, "workshop_apron"),
-        (workshop_pool[2], 26, "workshop_apron"),
-    ]                                                                       # 80 frames = 20.0%
-
-    # Interleave scenes so the demo alternates naturally across industrial bays
-    schedule: list[tuple[Path, int, str]] = []
-    for i in range(6):
-        if i < len(weld_scenes):
-            schedule.append(weld_scenes[i])
-        if i < len(sh17_scenes):
-            schedule.append(sh17_scenes[i])
-        if i < len(workshop_scenes):
-            schedule.append(workshop_scenes[i])
+    # 50 scenes totaling 1,500 frames (150.0s = 2.5 min @ 10 FPS)
+    schedule: list[tuple[Path, int, str]] = (
+        [(p, HOLD_FRAMES, "ppe_welding") for p in weld_pool[:20]]
+        + [(p, HOLD_FRAMES, "sh17") for p in sh17_pool[:15]]
+        + [(p, HOLD_FRAMES, "workshop_apron") for p in workshop_pool[:10]]
+        + [(p, HOLD_FRAMES, "kaggle_ppe_v1") for p in kaggle_pool[:5]]
+    )
+    rng.shuffle(schedule)
 
     OUT_VIDEO.parent.mkdir(parents=True, exist_ok=True)
     writer = cv2.VideoWriter(
@@ -101,7 +94,13 @@ def build_demo_video(seed: int = 42) -> dict[str, int]:
     if not writer.isOpened():
         raise RuntimeError(f"Could not open VideoWriter at {OUT_VIDEO}")
 
-    counts: dict[str, int] = {"ppe_welding": 0, "sh17": 0, "workshop_apron": 0, "ppe_by_laboratory": 0}
+    scene_counts: dict[str, int] = {
+        "ppe_welding": 0,
+        "sh17": 0,
+        "workshop_apron": 0,
+        "kaggle_ppe_v1": 0,
+        "ppe_by_laboratory": 0,
+    }
     total_frames = 0
     try:
         for img_path, hold_frames, group in schedule:
@@ -109,22 +108,23 @@ def build_demo_video(seed: int = 42) -> dict[str, int]:
             if img is None:
                 continue
             base = _letterbox(img)
+            scene_counts[group] += 1
             for f_idx in range(hold_frames):
-                # Subtle 1px horizontal pan jitter every 10 frames for natural ByteTrack motion
+                # Subtle 1px horizontal pan jitter for natural ByteTrack motion
                 dx = (f_idx % 3) - 1
                 frame = np.roll(base, dx, axis=1)
                 writer.write(frame)
-                counts[group] += 1
                 total_frames += 1
     finally:
         writer.release()
 
+    total_scenes = sum(scene_counts.values())
     print(
-        f"[DEMO] Built {OUT_VIDEO} | {total_frames} frames ({total_frames / FPS:.1f}s @ {FPS} FPS) | "
-        f"breakdown={counts}",
+        f"[DEMO] Built {OUT_VIDEO} | {total_scenes} scenes | {total_frames} frames "
+        f"({total_frames / FPS:.1f}s @ {FPS} FPS) | scenes={scene_counts}",
         flush=True,
     )
-    return counts
+    return scene_counts
 
 
 if __name__ == "__main__":

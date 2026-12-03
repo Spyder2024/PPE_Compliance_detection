@@ -239,6 +239,62 @@ class TestComplianceRules(unittest.TestCase):
             ComplianceState.COMPLIANT,
         )
 
+    def test_waist_up_webcam_outstretched_hands_triggers_missing_gloves_not_shoes(self) -> None:
+        engine = ComplianceRuleEngine(
+            camera_id="live_camera_01",
+            required_ppe=["gloves", "safety_shoes"],
+            roi_polygon=[[0.05, 0.10], [0.95, 0.10], [0.95, 0.95], [0.05, 0.95]],
+            window_sec=2.0,
+            min_ratio=0.75,
+            min_samples=4,
+            edge_margin_px=15,
+        )
+        # Seated waist-up webcam person touching bottom edge (y2 == 480 == frame_h)
+        person = Detection(0, "person", 0.92, (200, 80, 440, 480), track_id=41)
+        # Outstretched bare hand slightly past right edge of person box (x=420..470, conf=0.19 >= 0.18)
+        outstretched_hand = Detection(2, "hands", 0.19, (420, 260, 470, 330))
+
+        self.assertTrue(engine.is_in_roi(person.bbox_xyxy, 640, 480))
+        self.assertEqual(
+            engine.evaluate_item_state(person, "safety_shoes", [person, outstretched_hand], (480, 640)),
+            ComplianceState.NOT_VISIBLE,
+        )
+        self.assertEqual(
+            engine.evaluate_item_state(person, "gloves", [person, outstretched_hand], (480, 640)),
+            ComplianceState.VIOLATION,
+        )
+
+        alerts = []
+        for ts in (0.0, 0.5, 1.0, 1.5, 2.0):
+            viols, missing_map = engine.evaluate([person, outstretched_hand], ts, (480, 640))
+            alerts.extend(viols)
+            self.assertEqual(missing_map.get("Track_41"), ["gloves"])
+        self.assertEqual(len(alerts), 1)
+        self.assertEqual(alerts[0].violation_type, "missing_gloves")
+
+    def test_closeup_webcam_visible_face_and_torso_triggers_glasses_and_apron_or_logic(self) -> None:
+        engine = ComplianceRuleEngine(
+            camera_id="live_camera_01",
+            required_ppe=["safety_glasses", "apron_coat", "gloves"],
+            roi_polygon=[[0.01, 0.01], [0.99, 0.01], [0.99, 0.99], [0.01, 0.99]],
+            window_sec=2.0,
+            min_ratio=0.75,
+            min_samples=4,
+            edge_margin_px=15,
+        )
+        # Close-up seated person (y1=4 near top edge, y2=480 bottom edge) with visible face box
+        person = Detection(0, "person", 0.94, (180, 4, 460, 480), track_id=42)
+        face = Detection(1, "face", 0.85, (250, 20, 390, 130))
+
+        alerts = []
+        for ts in (0.0, 0.5, 1.0, 1.5, 2.0):
+            viols, missing_map = engine.evaluate([person, face], ts, (480, 640))
+            alerts.extend(viols)
+            self.assertEqual(sorted(missing_map.get("Track_42", [])), ["apron_coat", "safety_glasses"])
+
+        emitted_types = sorted(v.violation_type for v in alerts)
+        self.assertEqual(emitted_types, ["missing_apron_coat", "missing_safety_glasses"])
+
 
 class TestRTSPReaderBuffer(unittest.TestCase):
     def test_drop_oldest_maxsize1_never_blocks(self) -> None:

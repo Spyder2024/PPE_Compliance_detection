@@ -44,6 +44,10 @@ PPE_TO_ANCHOR: dict[str, str] = {
 }
 
 MIN_TORSO_PERSON_HEIGHT_PX = 80.0
+MIN_PPE_CONF = 0.25
+MIN_ANCHOR_CONF = 0.20
+MIN_HANDS_ANCHOR_CONF = 0.18
+HANDS_HORIZONTAL_PAD_FRAC = 0.15
 
 
 class ComplianceState(str, Enum):
@@ -135,16 +139,30 @@ class ComplianceRuleEngine:
     def is_in_roi(
         self, person_bbox: tuple[float, float, float, float], frame_w: int, frame_h: int
     ) -> bool:
-        """Check whether person foot centroid (cx, y2) is inside normalized roi_polygon."""
+        """Check whether person is inside normalized roi_polygon via foot centroid, body center, or >=30% box overlap."""
         if not self.roi_polygon:
             return True
         poly = np.array(
             [[int(round(pt[0] * frame_w)), int(round(pt[1] * frame_h))] for pt in self.roi_polygon],
             dtype=np.int32,
         )
-        foot_cx = (person_bbox[0] + person_bbox[2]) * 0.5
-        foot_y2 = person_bbox[3]
-        return cv2.pointPolygonTest(poly, (float(foot_cx), float(foot_y2)), False) >= 0
+        px1, py1, px2, py2 = person_bbox
+        cx = (px1 + px2) * 0.5
+        cy = (py1 + py2) * 0.5
+        if cv2.pointPolygonTest(poly, (float(cx), float(py2)), False) >= 0:
+            return True
+        if cv2.pointPolygonTest(poly, (float(cx), float(cy)), False) >= 0:
+            return True
+        # Fallback: sample a 3x3 grid over person_bbox; >=30% (>=3/9 points) inside poly counts as inside ROI
+        xs = (px1 + (px2 - px1) * f for f in (0.2, 0.5, 0.8))
+        ys = [py1 + (py2 - py1) * f for f in (0.2, 0.5, 0.8)]
+        inside_pts = sum(
+            1
+            for x in list(xs)
+            for y in ys
+            if cv2.pointPolygonTest(poly, (float(x), float(y)), False) >= 0
+        )
+        return (inside_pts / 9.0) >= 0.30
 
     def evaluate_item_state(
         self,
@@ -154,20 +172,22 @@ class ComplianceRuleEngine:
         frame_shape: tuple[int, int] = (1080, 1920),
     ) -> ComplianceState:
         """Evaluate 3-state visibility-gated compliance for one required PPE item."""
-        frame_h, _frame_w = frame_shape
+        frame_h, frame_w = frame_shape
         px1, py1, px2, py2 = person.bbox_xyxy
         zone = anatomical_zone_box(person.bbox_xyxy, req)
 
         if req == "apron_coat":
             has_ppe = any(
                 d.class_name == "apron_coat"
-                and d.conf >= 0.25
+                and d.conf >= MIN_PPE_CONF
                 and compute_min_overlap(d.bbox_xyxy, zone) >= 0.25
                 for d in detections
             )
         else:
             has_ppe = any(
-                d.class_name == req and compute_ioa(d.bbox_xyxy, zone) >= self.ioa_threshold
+                d.class_name == req
+                and d.conf >= MIN_PPE_CONF
+                and compute_ioa(d.bbox_xyxy, zone) >= self.ioa_threshold
                 for d in detections
             )
         if has_ppe:
@@ -175,20 +195,31 @@ class ComplianceRuleEngine:
 
         anchor = PPE_TO_ANCHOR.get(req)
         if anchor == "face":
-            if py1 <= self.edge_margin_px:
-                return ComplianceState.NOT_VISIBLE
             face_zone = anatomical_zone_box(person.bbox_xyxy, "face")
             has_anchor = any(
                 (d.class_name == "face" or d.class_id == 1)
+                and d.conf >= MIN_ANCHOR_CONF
                 and compute_ioa(d.bbox_xyxy, face_zone) >= self.ioa_threshold
                 for d in detections
             )
-            return ComplianceState.VIOLATION if has_anchor else ComplianceState.NOT_VISIBLE
+            if has_anchor:
+                return ComplianceState.VIOLATION
+            if py1 <= 5:
+                return ComplianceState.NOT_VISIBLE
+            return ComplianceState.NOT_VISIBLE
 
         if anchor == "hands":
+            pad_x = max(0.0, px2 - px1) * HANDS_HORIZONTAL_PAD_FRAC
+            hands_zone = (
+                max(0.0, px1 - pad_x),
+                py1,
+                min(float(frame_w), px2 + pad_x),
+                py2,
+            )
             has_anchor = any(
                 (d.class_name == "hands" or d.class_id == 2)
-                and compute_ioa(d.bbox_xyxy, person.bbox_xyxy) >= self.ioa_threshold
+                and d.conf >= MIN_HANDS_ANCHOR_CONF
+                and compute_ioa(d.bbox_xyxy, hands_zone) >= self.ioa_threshold
                 for d in detections
             )
             return ComplianceState.VIOLATION if has_anchor else ComplianceState.NOT_VISIBLE
@@ -199,6 +230,7 @@ class ComplianceRuleEngine:
             foot_zone = anatomical_zone_box(person.bbox_xyxy, "foot")
             has_anchor = any(
                 (d.class_name == "foot" or d.class_id == 3)
+                and d.conf >= MIN_ANCHOR_CONF
                 and compute_ioa(d.bbox_xyxy, foot_zone) >= self.ioa_threshold
                 for d in detections
             )
@@ -206,10 +238,10 @@ class ComplianceRuleEngine:
 
         if anchor == "torso":
             person_h = max(0.0, py2 - py1)
-            torso_y2 = py1 + 0.70 * person_h
+            torso_mid_y = py1 + 0.50 * person_h
             torso_visible = (
                 person_h >= MIN_TORSO_PERSON_HEIGHT_PX
-                and torso_y2 < (frame_h - self.edge_margin_px)
+                and torso_mid_y < (frame_h - 10)
             )
             return ComplianceState.VIOLATION if torso_visible else ComplianceState.NOT_VISIBLE
 
@@ -243,7 +275,9 @@ class ComplianceRuleEngine:
         persons = [
             d
             for d in detections
-            if (d.class_id == 0 or d.class_name == "person") and d.track_id is not None
+            if (d.class_id == 0 or d.class_name == "person")
+            and d.track_id is not None
+            and d.conf >= MIN_ANCHOR_CONF
         ]
 
         confirmed: list[ConfirmedViolation] = []

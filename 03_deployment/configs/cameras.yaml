@@ -13,10 +13,10 @@ cameras:
     on_demand: false
     # Normalized [x, y] polygon coordinates (0.0 - 1.0)
     roi_polygon:
-      - [0.05, 0.10]
-      - [0.95, 0.10]
-      - [0.95, 0.95]
-      - [0.05, 0.95]
+      - [0.01, 0.01]
+      - [0.99, 0.01]
+      - [0.99, 0.99]
+      - [0.01, 0.99]
     required_ppe:
       - safety_glasses
       - apron_coat
@@ -33,10 +33,10 @@ cameras:
     cooldown_sec: 60
     on_demand: true
     roi_polygon:
-      - [0.05, 0.10]
-      - [0.95, 0.10]
-      - [0.95, 0.95]
-      - [0.05, 0.95]
+      - [0.01, 0.01]
+      - [0.99, 0.01]
+      - [0.99, 0.99]
+      - [0.01, 0.99]
     required_ppe:
       - safety_glasses
       - apron_coat

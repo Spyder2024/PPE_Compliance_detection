@@ -45,7 +45,7 @@ class PPETrackerEngine:
     def __init__(
         self,
         weights_path: str | None = None,
-        conf: float = 0.35,
+        conf: float = 0.18,
         imgsz: int = 640,
         device: str | int | None = None,
         tracker_cfg: str = "bytetrack.yaml",

@@ -371,10 +371,24 @@ def render_annotated_preview(
         )
         cv2.polylines(canvas, [pts], isClosed=True, color=(255, 180, 0), thickness=2)
 
+    active_missing_items = {item for items in per_track_missing.values() for item in items}
+    show_hands_anchor = "gloves" in active_missing_items
+    show_face_anchor = bool(active_missing_items & {"safety_glasses", "welding_helmet", "earmuffs"})
+
     for det in detections:
-        if det.class_name in PPE_DISPLAY_NAMES:
+        if det.class_name in PPE_DISPLAY_NAMES and det.conf >= 0.25:
             x1, y1, x2, y2 = (int(v) for v in det.bbox_xyxy)
             cv2.rectangle(canvas, (x1, y1), (x2, y2), (200, 180, 0), 1)
+            continue
+        if (det.class_name == "hands" or det.class_id == 2) and det.conf >= 0.18 and show_hands_anchor:
+            x1, y1, x2, y2 = (int(v) for v in det.bbox_xyxy)
+            cv2.rectangle(canvas, (x1, y1), (x2, y2), (0, 180, 255), 1)
+            cv2.putText(canvas, "hands", (x1, max(14, y1 - 4)), cv2.FONT_HERSHEY_SIMPLEX, 0.42, (0, 180, 255), 1, cv2.LINE_AA)
+            continue
+        if (det.class_name == "face" or det.class_id == 1) and det.conf >= 0.20 and show_face_anchor:
+            x1, y1, x2, y2 = (int(v) for v in det.bbox_xyxy)
+            cv2.rectangle(canvas, (x1, y1), (x2, y2), (0, 180, 255), 1)
+            cv2.putText(canvas, "face", (x1, max(14, y1 - 4)), cv2.FONT_HERSHEY_SIMPLEX, 0.42, (0, 180, 255), 1, cv2.LINE_AA)
             continue
         if det.class_id != 0 and det.class_name != "person":
             continue
