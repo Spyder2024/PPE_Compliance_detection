@@ -1,0 +1,35 @@
+1
+00:00:00,350 --> 00:00:22,262
+Walk into a university machining or welding workshop with thirty students operating lathes, grinders, and arc welders at once. Even the most attentive instructor cannot watch every workstation every second. This is our final-year B.Tech capstone from the Department of Mechanical Engineering at COEP Technological University, Pune: Real-Time PPE Compliance Monitoring Using Object Tracking and Visibility-Aware Video Analytics.
+
+2
+00:00:23,112 --> 00:00:45,456
+Dropping a raw object detector onto workshop CCTV sounds simple, but in practice it fails in three ways. First, overhead lighting flicker and one-frame tool occlusions trigger nonstop alert storms. Second, waist-up camera angles hide students' feet, causing naive absence rules to spam false missing-shoe alarms. Third, saving raw snapshots or running facial recognition violates basic campus privacy.
+
+3
+00:00:46,306 --> 00:01:12,946
+To solve domain mismatch, we dropped construction-only hardhat datasets and scanned thirty-six thousand four hundred sixty images across six industrial and laboratory sources. After polygon-to-box sanitization and SHA-256 deduplication, we kept fourteen thousand five hundred ninety-two unique images split eighty-ten-ten per source. We organized them into ten canonical classes: four anatomical visibility anchors—person, face, hands, and foot—and six lab PPE classes.
+
+4
+00:01:13,796 --> 00:01:41,036
+Because no single public dataset labels all ten classes, merging them directly creates missing-label noise. We fixed this with a train-only two-teacher pipeline. Teacher A, trained on SH17, projected missing faces, hands, and shoes onto laboratory scenes. Teacher B, trained on lab coats with zero point nine seven seven validation AP, projected missing aprons back onto industrial scenes, adding seven thousand eighty-nine boxes while keeping validation and test splits one hundred percent human ground truth.
+
+5
+00:01:41,886 --> 00:02:12,270
+At runtime, our compliance engine outputs three states: compliant, violation, or not visible. If a worker's feet sit near the frame edge or behind a lathe bed, footwear checks move to not visible instead of firing false alarms. For long lab coats, expanding the torso zone to fifteen through eighty-five percent of person height eliminated false missing-apron alerts. Paired with strict logical OR checks and a two-second, seventy-five percent sliding window, our ablation cut alert storms by ninety-eight point two four percent—from two thousand six hundred sixteen alerts down to forty-six.
+
+6
+00:02:13,120 --> 00:02:40,864
+Inside our edge worker, a drop-oldest ring buffer keeps latency flat while YOLO26s and ByteTrack assign purely anonymous track IDs at four frames per second. Before any frame touches disk or streams to the browser, a fifty-one by fifty-one Gaussian blur anonymizes every face, with an upper twenty-five percent person-box fallback and automatic forty-eight-hour cleanup. The same pipeline runs locally on an RTX 3050 workstation or remotely from a zero-GPU classroom PC streaming over Caddy WebSocket TLS.
+
+7
+00:02:41,714 --> 00:03:04,562
+Laboratory staff monitor everything through a thin React and TypeScript Command Center with zero machine-learning code in the browser. Operations Overview pairs a continuous welding and machining bay with an on-demand live webcam toggle and offline audio alerts. Incident Triage supports blurred evidence lightboxes and atomic bulk actions, while Compliance Analytics generates shift audits and formula-safe CSV exports directly from SQLite WAL.
+
+8
+00:03:05,412 --> 00:03:40,428
+On one thousand four hundred fifty-seven unseen human-labeled test images, our YOLO26s detector reached zero point seven zero zero four mAP at zero point five and zero point five zero zero one mAP at fifty to ninety-five—including zero point nine one five on apron coats, zero point nine zero five on welding helmets, and zero point eight five five on gloves. On an NVIDIA RTX 3050 laptop GPU, it runs at sixty-three point five FPS in FP32 and fifty-six point eight FPS in FP16 using only seventy-one point three megabytes of tensor VRAM, backed by twenty-five passing unit tests.
+
+9
+00:03:41,278 --> 00:04:06,862
+We remain transparent about current limits, including lower recall on small feet, earmuffs, and glare on clear glasses. Our next steps are fine-tuning Model 2 on pre-blurred COEP workshop footage, compiling TensorRT FP16 engines, adding an asynchronous Vision-Language Model verification gate, and driving physical ESP32 warning beacons. Thank you for watching, from our team and our guide, Doctor S. S. Mohite, at COEP Technological University, Pune.

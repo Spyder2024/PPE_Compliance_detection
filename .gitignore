@@ -85,3 +85,8 @@ Thumbs.db
 04_report/*.fls
 04_report/*.fdb_latexmk
 04_report/*.synctex.gz
+
+# PaperMorph Explainer Video Rendered Media & Caches
+05_explainer_video/*.mp4
+05_explainer_video/node_modules/
+05_explainer_video/cache/

@@ -1,0 +1,35 @@
+{
+  "tier": "documentary",
+  "slug": "ppe-compliance-explainer",
+  "title": "Real-Time PPE Compliance Monitoring Using Object Tracking and Visibility-Aware Video Analytics",
+  "institution": "Department of Mechanical Engineering, COEP Technological University, Pune",
+  "guide": "Dr. S. S. Mohite",
+  "team": [
+    "More Kshitij (MIS-612302037)",
+    "Patadiya Vishesh (MIS-612302042)",
+    "Tanpure Anushka (MIS-612302062)",
+    "Waghchaure Saraswati (MIS-612302067)"
+  ],
+  "resolution": [1920, 1080],
+  "fps": 30,
+  "palette": {
+    "background": "#F8FAFC",
+    "surface": "#FFFFFF",
+    "primary": "#1E3A5F",
+    "secondary": "#0D9488",
+    "alert": "#DC2626",
+    "text": "#0F172A",
+    "muted": "#475569",
+    "border": "#CBD5E1"
+  },
+  "voice": {
+    "engine": "edge",
+    "name": "en-US-AndrewNeural",
+    "rate": "-2%",
+    "lufs": -16
+  },
+  "sources": [
+    "04_report/COEP_End_Semester_PPE_Report.pdf",
+    "04_report/main.tex"
+  ]
+}
