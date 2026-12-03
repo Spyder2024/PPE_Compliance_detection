@@ -50,28 +50,34 @@ Figures~\ref{fig:ui_overview}--\ref{fig:ui_analytics} show real captures of all 
 
 \begin{figure}[!htb]
   \centering
-  \includegraphics[width=0.95\textwidth]{fig_5_1_dashboard_overview.png}
+  \uiframe{0.95\textwidth}{fig_5_1_dashboard_overview.png}
   \caption{React Command Center: Operations Overview Tab with Live Telemetry, Active Model Pill, and Dual Camera Bays}
   \label{fig:ui_overview}
 \end{figure}
+\FloatBarrier
+
+As shown in Figure~\ref{fig:ui_triage}, the Incident Triage Feed pairs each anonymized \code{Track_ID} violation with its pre-blurred evidence thumbnail, duration, confidence score, and atomic bulk-triage controls.
 
 \begin{figure}[!htb]
   \centering
-  \includegraphics[width=0.95\textwidth]{fig_5_2_incident_triage.png}
+  \uiframe{0.95\textwidth}{fig_5_2_incident_triage.png}
   \caption{React Command Center: Incident Triage Feed with Filters, Blurred Evidence Thumbnails, and Bulk Select/Clear Controls}
   \label{fig:ui_triage}
 \end{figure}
+\FloatBarrier
+
+Aggregated shift statistics, violation-by-category and per-bay Recharts distributions, and one-click CSV/shift audit reports are presented in Figure~\ref{fig:ui_analytics}, while Figure~\ref{fig:privacy_overlay} illustrates the pre-write \code{51x51} Gaussian face blur and annotated MJPEG preview overlay.
 
 \begin{figure}[!htb]
   \centering
-  \includegraphics[width=0.95\textwidth]{fig_5_3_analytics_audit.png}
+  \uiframe{0.95\textwidth}{fig_5_3_analytics_audit.png}
   \caption{React Command Center: Compliance Analytics, Recharts Breakdown, and Shift Audit Summary Tab}
   \label{fig:ui_analytics}
 \end{figure}
 
 \begin{figure}[!htb]
   \centering
-  \includegraphics[width=0.80\textwidth]{fig_5_4_privacy_blur_overlay.png}
+  \uiframe{0.80\textwidth}{fig_5_4_privacy_blur_overlay.png}
   \caption{Pre-Write Privacy Blur (\code{51x51} Gaussian) and Live MJPEG Overlay Showing Hazard ROI, Worn PPE Boxes, and Anonymous \code{Track_ID}}
   \label{fig:privacy_overlay}
 \end{figure}

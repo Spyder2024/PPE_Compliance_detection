@@ -86,10 +86,13 @@
 \graphicspath{{../02_model_training/reports/plots_v2/}{assets/}{assets/figures/}}
 
 \lstset{
-  basicstyle=\ttfamily\fontsize{9.5}{11.5}\selectfont,
+  basicstyle=\ttfamily\fontsize{8.5}{10.5}\selectfont,
   breaklines=true,
   breakatwhitespace=false,
-  columns=flexible,
+  columns=fixed,
+  keepspaces=true,
+  upquote=true,
+  showstringspaces=false,
   frame=single,
   rulecolor=\color{black!35},
   backgroundcolor=\color{gray!5},
@@ -98,6 +101,7 @@
 }
 
 \newcommand{\code}[1]{\nolinkurl{#1}}
+\newcommand{\uiframe}[2]{{\setlength{\fboxsep}{0pt}\setlength{\fboxrule}{0.4pt}\fcolorbox{black!28}{white}{\includegraphics[width=#1]{#2}}}}
 
 % Clean COEP front-matter TOC/LOT/LOF headings
 \renewcommand{\contentsname}{CONTENTS}

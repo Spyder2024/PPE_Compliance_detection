@@ -35,11 +35,11 @@ async def _cdp_call(ws, msg_id: int, method: str, params: dict | None = None) ->
 
 
 async def _capture_tabs(cdp_port: int) -> None:
-    targets = httpx.get(f"http://127.0.0.1:{cdp_port}/json/list", timeout=5.0).json()
+    targets = httpx.get(f"http://127.0.0.1:{cdp_port}/json/list", timeout=5.0, trust_env=False).json()
     page = next(t for t in targets if t.get("type") == "page")
     ws_url = page["webSocketDebuggerUrl"]
 
-    async with websockets.connect(ws_url, max_size=20 * 1024 * 1024) as ws:
+    async with websockets.connect(ws_url, max_size=20 * 1024 * 1024, proxy=None) as ws:
         mid = 1
         await _cdp_call(ws, mid, "Page.enable"); mid += 1
         await _cdp_call(ws, mid, "Emulation.setDeviceMetricsOverride", {
@@ -78,11 +78,65 @@ async def _capture_tabs(cdp_port: int) -> None:
         print("[CAPTURE] Saved fig_5_3_analytics_audit.png", flush=True)
 
 
+def _seed_sample_events(api_url: str, evidence_dir: Path) -> None:
+    """Seed realistic anonymized demo events into the temporary DB so Figures 5.1-5.3
+    render populated KPI cards, blurred thumbnails, triage rows, and Recharts charts.
+    """
+    import cv2
+
+    evidence_dir.mkdir(parents=True, exist_ok=True)
+    src_overlay = OUT_DIR / "fig_5_4_privacy_blur_overlay.png"
+    thumb_img = cv2.imread(str(src_overlay)) if src_overlay.is_file() else None
+
+    samples = [
+        ("lathe_bay_01", "Track_101", "missing_safety_glasses", 0.84, 3.2, "WARNING", "NEW"),
+        ("lathe_bay_01", "Track_104", "missing_gloves", 0.89, 4.5, "WARNING", "ACKNOWLEDGED"),
+        ("lathe_bay_01", "Track_107", "missing_apron_coat", 0.91, 2.8, "WARNING", "RESOLVED"),
+        ("lathe_bay_01", "Track_112", "missing_safety_shoes", 0.78, 3.6, "WARNING", "NEW"),
+        ("live_camera_01", "Track_203", "missing_safety_glasses", 0.82, 2.5, "WARNING", "NEW"),
+        ("live_camera_01", "Track_205", "missing_gloves", 0.86, 3.0, "WARNING", "ACKNOWLEDGED"),
+        ("lathe_bay_01", "Track_118", "missing_safety_glasses", 0.79, 2.4, "WARNING", "FALSE_POSITIVE"),
+    ]
+    for idx, (cam, track, vtype, conf, dur, sev, status) in enumerate(samples, start=1):
+        fname = f"demo_blur_{idx:02d}.jpg"
+        fpath = evidence_dir / fname
+        if thumb_img is not None:
+            cv2.imwrite(str(fpath), thumb_img, [cv2.IMWRITE_JPEG_QUALITY, 82])
+        resp = httpx.post(
+            f"{api_url}/api/events",
+            json={
+                "camera_id": cam,
+                "track_id": track,
+                "violation_type": vtype,
+                "confidence": conf,
+                "duration_sec": dur,
+                "snapshot_filename": fname,
+                "severity": sev,
+            },
+            timeout=3.0,
+            trust_env=False,
+        )
+        if resp.status_code in (200, 201):
+            ev_id = resp.json().get("event_id")
+            if ev_id and status != "NEW":
+                httpx.patch(
+                    f"{api_url}/api/events/{ev_id}/triage",
+                    json={"status": status},
+                    timeout=3.0,
+                    trust_env=False,
+                )
+
+
 def main() -> None:
+    tmp_storage = Path(tempfile.mkdtemp(prefix="ppe_report_cap_"))
+    tmp_db = tmp_storage / "safety_events.db"
+    tmp_evidence = tmp_storage / "evidence"
+
     env = os.environ.copy()
-    env["DATABASE_PATH"] = str((DEPLOY_DIR / "storage" / "db" / "safety_events.db").resolve())
-    env["EVIDENCE_DIR"] = str((DEPLOY_DIR / "storage" / "evidence").resolve())
+    env["DATABASE_PATH"] = str(tmp_db.resolve())
+    env["EVIDENCE_DIR"] = str(tmp_evidence.resolve())
     env["CAMERAS_CONFIG"] = str((DEPLOY_DIR / "configs" / "cameras.yaml").resolve())
+    env["INTERNAL_API_KEY"] = ""
     env["VITE_BACKEND_URL"] = "http://127.0.0.1:8000"
     env["VITE_EDGE_PREVIEW_URL"] = "http://127.0.0.1:8001"
 
@@ -110,26 +164,31 @@ def main() -> None:
 
         for _ in range(40):
             try:
-                if httpx.get("http://127.0.0.1:8000/health", timeout=1.0).status_code == 200 and \
-                   httpx.get("http://127.0.0.1:8501", timeout=1.0).status_code == 200:
+                if httpx.get("http://127.0.0.1:8000/health", timeout=1.0, trust_env=False).status_code == 200 and \
+                   httpx.get("http://127.0.0.1:8501", timeout=1.0, trust_env=False).status_code == 200:
                     break
             except Exception:
                 time.sleep(0.4)
 
-        # Post sample telemetry so top bar displays active v2 model + realistic telemetry
+        # Post sample telemetry + seed realistic anonymized events into temp DB
         httpx.post(
             "http://127.0.0.1:8000/api/worker/telemetry",
             json={"fps": 4.0, "inference_latency_ms": 17.6, "dropped_frames": 0,
                   "active_streams": 1, "model_name": "universal_v2_best.pt", "num_classes": 10},
             timeout=3.0,
+            trust_env=False,
         )
+        _seed_sample_events("http://127.0.0.1:8000", tmp_evidence)
+        # Generate shift audit summary so Tab 3 shows populated analytics + audit panel
+        httpx.post("http://127.0.0.1:8000/api/audit/shift-summary", json={"hours": 8}, timeout=5.0, trust_env=False)
 
         chrome_p = subprocess.Popen(
             [
                 str(CHROME_EXE),
                 "--headless=new",
                 "--disable-gpu",
-                "--remote-debugging-port=9233",
+                "--remote-debugging-port=9236",
+                "--remote-allow-origins=*",
                 f"--user-data-dir={chrome_profile}",
                 "--window-size=1440,900",
                 "about:blank",
@@ -138,9 +197,16 @@ def main() -> None:
             stderr=subprocess.DEVNULL,
         )
         procs.append(chrome_p)
-        time.sleep(2.0)
+        for _ in range(30):
+            try:
+                r = httpx.get("http://127.0.0.1:9236/json/list", timeout=1.0, trust_env=False)
+                if r.status_code == 200 and r.text.strip().startswith("["):
+                    break
+            except Exception:
+                pass
+            time.sleep(0.4)
 
-        asyncio.run(_capture_tabs(9233))
+        asyncio.run(_capture_tabs(9236))
     finally:
         for p in reversed(procs):
             if p.poll() is None:

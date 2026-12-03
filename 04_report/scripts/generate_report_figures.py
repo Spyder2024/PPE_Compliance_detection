@@ -45,33 +45,61 @@ PALETTE = {
 
 
 def gen_fig_1_1_timeline() -> None:
-    fig, ax = plt.subplots(figsize=(10.5, 3.0), dpi=300)
-    ax.set_xlim(0, 10)
-    ax.set_ylim(0, 3.2)
-    ax.axis("off")
+    fig, ax = plt.subplots(figsize=(10.0, 4.8), dpi=300)
+
+    # Shaded vertical phase bands
+    ax.axvspan(0.0, 3.5, color="#F1F5F9", alpha=0.95, zorder=0)
+    ax.axvspan(3.5, 10.2, color="#EFF6FF", alpha=0.80, zorder=0)
+    ax.axvline(3.5, color="#64748B", linestyle="--", linewidth=1.2, zorder=1)
 
     milestones = [
-        ("Phase 1\nMid-Sem", "UCF-Crime &\nMobileNetV2 + 11-cls\nBaseline (48.7 FPS)", PALETTE["slate"]),
-        ("Phase 2\nDataset v2", "6 Sources (14,592 imgs)\n10-Class Schema +\n2-Teacher (+7,089)", PALETTE["blue"]),
-        ("Phase 3\nModel 1 v2", "YOLO26s (40 ep)\n0.7004 mAP@0.5\n63.5 FPS (FP32)", PALETTE["teal"]),
-        ("Phase 4\nEdge & UI", "Visibility Gate, Blur,\nFastAPI WAL, React UI,\nDual Local/Cloud", PALETTE["amber"]),
-        ("Phase 5\nVerification", "25/25 Unit Tests,\nLive Webcam E2E,\nBlackBook Audit", PALETTE["navy"]),
+        ("UCF-Crime & MobileNetV2 + 11-cls PPE Baseline", 0.2, 3.2, PALETTE["slate"], "Mid-Sem"),
+        ("Monorepo Restructure & 6-Source Dataset v2 (14,592 imgs)", 3.6, 1.8, PALETTE["navy"], "W1-W3"),
+        ("2-Teacher Bidirectional Pseudo-Labeling (+7,089 boxes)", 4.8, 1.6, PALETTE["blue"], "W3-W5"),
+        ("YOLO26s Model 1 v2 Training & Benchmarking (63.5 FPS)", 5.8, 1.8, PALETTE["teal"], "W5-W7"),
+        ("Visibility-Aware Edge Engine, Blur & Dual Local/Cloud", 6.8, 1.8, PALETTE["amber"], "W7-W9"),
+        ("FastAPI WAL, React Console & Security/Privacy Audit", 7.6, 1.7, "#4F46E5", "W9-W11"),
+        ("End-to-End Verification, Ablation & Final BlackBook", 8.6, 1.4, "#0F766E", "W11-W12"),
     ]
 
-    xs = np.linspace(1.0, 9.0, len(milestones))
-    ax.plot([xs[0], xs[-1]], [1.65, 1.65], color="#94A3B8", lw=2.5, zorder=1)
-
-    for idx, (title, desc, color) in enumerate(milestones):
-        x = xs[idx]
-        ax.scatter([x], [1.65], s=260, color=color, edgecolors="white", linewidth=2.0, zorder=3)
-        ax.text(x, 1.65, str(idx + 1), color="white", ha="center", va="center", fontsize=9, fontweight="bold", zorder=4)
-        ax.text(x, 2.30, title, ha="center", va="center", fontsize=9.5, fontweight="bold", color=color)
+    y_pos = np.arange(len(milestones))
+    bar_h = 0.54
+    for idx, (label, start, dur, color, tag) in enumerate(milestones):
+        ax.barh(
+            idx, dur, left=start, height=bar_h,
+            color=color, edgecolor="white", linewidth=1.0, zorder=3
+        )
         ax.text(
-            x, 0.72, desc, ha="center", va="center", fontsize=8.2, color="#1E293B",
-            bbox=dict(boxstyle="round,pad=0.35", facecolor="#F8FAFC", edgecolor=color, lw=1.0),
+            start + dur / 2.0, idx, tag,
+            color="white", ha="center", va="center",
+            fontsize=8.5, fontweight="bold", zorder=4
         )
 
-    ax.set_title("Project Evolution and Engineering Milestones (Mid-Semester to End-Semester)", fontsize=11, fontweight="bold", pad=6)
+    ax.set_yticks(y_pos)
+    ax.set_yticklabels([m[0] for m in milestones], fontsize=10.0, fontweight="bold", color="#0F172A")
+    ax.invert_yaxis()
+
+    ax.set_xlim(0.0, 10.2)
+    ax.set_ylim(len(milestones) - 0.35, -1.05)
+    ax.set_xticks([1.75, 4.5, 6.6, 8.3, 9.6])
+    ax.set_xticklabels(
+        ["Mid-Sem\nPrototype", "Dataset v2 &\nPseudo-Labeling", "Model 1 v2\nTraining", "Edge, API &\nReact UI", "Verification &\nBlackBook"],
+        fontsize=9.2, fontweight="bold", color="#334155"
+    )
+    ax.grid(axis="x", linestyle=":", alpha=0.45, color="#94A3B8", zorder=1)
+    ax.spines["top"].set_visible(False)
+    ax.spines["right"].set_visible(False)
+
+    # Top phase band banners
+    ax.text(1.75, -0.72, "Mid-Semester Exploration", ha="center", va="center",
+            fontsize=10.2, fontweight="bold", color="#334155",
+            bbox=dict(boxstyle="round,pad=0.25", facecolor="#E2E8F0", edgecolor="#94A3B8", lw=0.8))
+    ax.text(6.85, -0.72, "End-Semester Consolidation & Deployment", ha="center", va="center",
+            fontsize=10.2, fontweight="bold", color="#1E3A8A",
+            bbox=dict(boxstyle="round,pad=0.25", facecolor="#DBEAFE", edgecolor="#60A5FA", lw=0.8))
+
+    ax.set_title("Project Evolution and Engineering Milestones (Mid-Semester to End-Semester)",
+                 fontsize=11.5, fontweight="bold", pad=10, color="#0F172A")
     fig.tight_layout()
     fig.savefig(OUT_DIR / "fig_1_1_timeline.png", dpi=300, bbox_inches="tight")
     plt.close(fig)
@@ -239,6 +267,10 @@ def gen_fig_5_4_privacy_blur_overlay() -> None:
     roi = [[0.05, 0.10], [0.95, 0.10], [0.95, 0.95], [0.05, 0.95]]
     blurred = anonymize_frame(img, dets)
     overlay = render_annotated_preview(blurred, dets, roi, {"Track_1": ["apron_coat"]})
+    oh, ow = overlay.shape[:2]
+    if ow > 1280:
+        scale = 1280.0 / ow
+        overlay = cv2.resize(overlay, (1280, int(oh * scale)), interpolation=cv2.INTER_AREA)
     cv2.imwrite(str(OUT_DIR / "fig_5_4_privacy_blur_overlay.png"), overlay)
 
 
@@ -250,7 +282,7 @@ def gen_fig_6_4_per_class_metrics(eval_metrics: dict) -> None:
 
     y = np.arange(len(classes))
     h = 0.36
-    fig, ax = plt.subplots(figsize=(9.5, 4.8), dpi=300)
+    fig, ax = plt.subplots(figsize=(9.5, 4.6), dpi=300)
     ax.barh(y - h / 2, ap50, height=h, label="AP@0.5", color=PALETTE["navy"])
     ax.barh(y + h / 2, f1, height=h, label="F1 Score", color=PALETTE["teal"])
 

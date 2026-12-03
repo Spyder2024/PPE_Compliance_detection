@@ -63,34 +63,42 @@ Core manufacturing PPE classes achieved strong operational accuracy: \code{apron
 \section{Training Convergence, Confusion Matrix, PR and F1 Curves}
 Figures~\ref{fig:v2_results}--\ref{fig:v2_curves} present the training/validation loss convergence, normalized test confusion matrix, Precision-Recall curve, and F1-Confidence curve saved in \code{02_model_training/reports/plots_v2/}. Smooth monotonic decay in box and classification losses after mosaic closure at epoch 25 confirms stable convergence without overfitting.
 
-\begin{figure}[htbp]
+\begin{figure}[!htb]
   \centering
-  \includegraphics[width=0.92\textwidth]{results.png}
+  \includegraphics[width=\textwidth]{results.png}
   \caption{Model~1~v2 40-Epoch Training and Validation Loss and mAP Convergence Curves}
   \label{fig:v2_results}
 \end{figure}
+\FloatBarrier
 
-\begin{figure}[htbp]
+\begin{figure}[!htb]
   \centering
   \includegraphics[width=0.82\textwidth]{confusion_matrix_normalized.png}
   \caption{Model~1~v2 Normalized Confusion Matrix on the Held-Out Test Split (1,457 Images)}
   \label{fig:v2_cm}
 \end{figure}
+\FloatBarrier
 
 \begin{figure}[!htb]
   \centering
-  \begin{subfigure}[b]{0.48\textwidth}
+  \begin{subfigure}[b]{0.76\textwidth}
+    \centering
     \includegraphics[width=\textwidth]{BoxPR_curve.png}
     \caption{Precision-Recall curve}
   \end{subfigure}
-  \hfill
-  \begin{subfigure}[b]{0.48\textwidth}
+  \par\vspace{0.35cm}
+  \begin{subfigure}[b]{0.76\textwidth}
+    \centering
     \includegraphics[width=\textwidth]{BoxF1_curve.png}
     \caption{F1-Confidence curve}
   \end{subfigure}
   \caption{Model~1~v2 Held-Out Test Precision-Recall and F1-Confidence Curves}
   \label{fig:v2_curves}
 \end{figure}
+\FloatBarrier
+
+\section{Error and Failure Analysis}
+Inspecting the confusion matrix (Figure~\ref{fig:v2_cm}) and per-class AP@0.5 / F1 distribution (Figure~\ref{fig:v2_per_class_bar}) reveals three concrete error modes and how the system mitigates them:
 
 \begin{figure}[!htb]
   \centering
@@ -99,9 +107,6 @@ Figures~\ref{fig:v2_results}--\ref{fig:v2_curves} present the training/validatio
   \label{fig:v2_per_class_bar}
 \end{figure}
 \FloatBarrier
-
-\section{Error and Failure Analysis}
-Inspecting the confusion matrix (Figure~\ref{fig:v2_cm}) and per-class recall reveals three concrete error modes and how the system mitigates them:
 \begin{enumerate}
   \item \textbf{Low-Support Small Objects (\code{foot} and \code{earmuffs}):} \code{foot} (757 corpus instances; 0.2672 F1) and \code{earmuffs} (318 corpus instances; 0.4332 F1) occupy very small pixel areas at $640 \times 640$ resolution. Critically, because \code{foot} acts as a \textit{visibility gate} rather than a direct penalty, missed \code{foot} detections transition \code{safety_shoes} to \code{NOT_VISIBLE} instead of generating false alarms.
   \item \textbf{Transparent Eyewear under Glare (\code{safety_glasses}):} Clear polycarbonate safety glasses reflect overhead fluorescent lights, depressing recall (0.6577) relative to precision (0.8046). The 2.0\,s (75\%) sliding-window hysteresis absorbs isolated missed frames when an operator turns their head briefly.
