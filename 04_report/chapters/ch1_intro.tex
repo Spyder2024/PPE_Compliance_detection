@@ -44,14 +44,5 @@ Four concrete engineering objectives guided the end-semester build:
 
 The target scope covers indoor university and industrial manufacturing bays (CNC turning, milling, fabrication, and welding). Out-of-distribution (\code{Apd 300}) evaluation and campus-specific fine-tuning (\code{Model 2}) are scripted inside \code{02_model_training/} and left as planned future work pending staged COEP workshop footage, so every metric reported in this document reflects verified experimental outputs.
 
-\section{Significant Contributions}
-Our primary technical contributions are:
-\begin{itemize}
-  \item \textbf{Visibility-Gated 10-Class Taxonomy:} Separating 4 anatomical visibility anchors (\code{person}, \code{face}, \code{hands}, \code{foot}) from 6 lab PPE classes enables three-state evaluation (\code{COMPLIANT}, \code{VIOLATION}, \code{NOT_VISIBLE}), stopping false shoe and eyewear alerts on waist-up or workbench-occluded views.
-  \item \textbf{2-Teacher Bidirectional Pseudo-Labeling:} Training specialized SH17 and Lab-Apron teachers strictly on training splits (+7,089 high-confidence boxes) fills cross-dataset annotation gaps without leaking synthetic labels into validation or test metrics.
-  \item \textbf{Expanded Torso Overlap Matching:} Replacing strict IoA on \code{apron_coat} with an expanded torso zone ($0.15h_p$--$0.85h_p$) and minimum-area overlap ($\ge 0.25$) removes false \code{missing_apron_coat} alerts when full-length lab coats extend below the waist.
-  \item \textbf{Audited Dual-Mode Edge/Cloud Architecture:} Separating deterministic 4\,FPS edge inference from SQLite WAL persistence and a thin React UI supports both local RTX~3050 execution (71.3\,MB FP16 tensor VRAM, 56.76\,FPS) and zero-GPU remote lab streaming.
-\end{itemize}
-
 \section{Organization of the Report}
 Chapter~2 reviews prior work on single-stage object detection, multi-object tracking, vision-based PPE monitoring, and privacy-preserving edge analytics. Chapter~3 covers dataset curation, schema unification, and 2-teacher pseudo-labeling. Chapter~4 details the system architecture, dual deployment topology, and mathematical formulation of visibility-aware compliance. Chapter~5 describes the hardware and software implementation, React Command Center, and security audit. Chapter~6 presents experimental results, hardware benchmarks, ablation data, and error analysis. Chapter~7 summarizes our conclusions and future work, followed by the References and Appendices~I--III.

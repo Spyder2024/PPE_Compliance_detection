@@ -12,6 +12,15 @@ Directly addressing the four objectives in Section~1.4 and the experimental find
   \item \textbf{Dual Local and Cloud Deployment Verification (Objective~4):} On an NVIDIA RTX~3050 6\,GB GPU, Model~1~v2 runs at \textbf{63.50\,FPS (FP32, 15.75\,ms)} and \textbf{56.76\,FPS (FP16, 71.3\,MB tensor VRAM)}. Passing 25/25 automated unit tests, live Windows DirectShow webcam verification, and a clean TypeScript/Vite production build confirm that the system is ready for both local and cloud-bridged lab pilots.
 \end{enumerate}
 
+\section{Significant Contributions}
+The main engineering contributions completed in this project are:
+\begin{itemize}
+  \item \textbf{Visibility-Gated 10-Class Taxonomy:} We separated 4 anatomical visibility anchors (\code{person}, \code{face}, \code{hands}, \code{foot}) from 6 laboratory PPE classes to enable three-state evaluation (\code{COMPLIANT}, \code{VIOLATION}, \code{NOT_VISIBLE}), eliminating false shoe and eyewear alerts on waist-up or workbench-occluded camera views.
+  \item \textbf{2-Teacher Bidirectional Pseudo-Labeling:} We trained specialized SH17 and Lab-Apron teachers strictly on training splits (+7,089 high-confidence boxes), filling cross-dataset annotation gaps without leaking synthetic labels into validation or test ground truth.
+  \item \textbf{Expanded Torso Overlap Matching:} We replaced strict IoA on \code{apron_coat} with an expanded torso zone ($0.15h_p$--$0.85h_p$) and minimum-area overlap ($\ge 0.25$), eliminating false \code{missing_apron_coat} alerts when full-length lab coats extended below the waist.
+  \item \textbf{Audited Dual-Mode Edge/Cloud Architecture:} We decoupled deterministic 4\,FPS edge inference from SQLite WAL persistence and a thin React UI, supporting both local RTX~3050 execution (71.3\,MB FP16 tensor VRAM, 56.76\,FPS) and zero-GPU remote lab streaming.
+\end{itemize}
+
 \section{Future Scope}
 Four practical engineering extensions will take this system from supervised pilot trials to full campus deployment:
 \begin{enumerate}
