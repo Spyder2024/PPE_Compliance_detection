@@ -341,6 +341,33 @@ def gen_fig_6_5_ablation_reduction(ablation: dict) -> None:
     plt.close(fig)
 
 
+def crop_yolo_plots(pad: int = 14) -> None:
+    """Auto-crop excess white borders from Ultralytics evaluation plots
+    so Chapter 6 figures fill the A4 print column cleanly."""
+    plots_dir = PROJECT_ROOT / "02_model_training" / "reports" / "plots_v2"
+    for fname in ("results.png", "confusion_matrix_normalized.png", "BoxPR_curve.png", "BoxF1_curve.png"):
+        src = plots_dir / fname
+        if not src.is_file():
+            continue
+        img = cv2.imread(str(src))
+        if img is None:
+            continue
+        h, w = img.shape[:2]
+        mask = (img < 248).any(axis=2)
+        ys, xs = np.where(mask)
+        if len(ys) == 0 or len(xs) == 0:
+            cropped = img
+        else:
+            y1 = max(0, int(ys.min()) - pad)
+            y2 = min(h, int(ys.max()) + 1 + pad)
+            x1 = max(0, int(xs.min()) - pad)
+            x2 = min(w, int(xs.max()) + 1 + pad)
+            cropped = img[y1:y2, x1:x2]
+        out_path = OUT_DIR / f"crop_{fname}"
+        cv2.imwrite(str(out_path), cropped)
+        print(f"[CROP] {fname}: {w}x{h} -> {cropped.shape[1]}x{cropped.shape[0]}")
+
+
 def main() -> None:
     merge_report = json.loads((PROJECT_ROOT / "01_dataset" / "merged" / "merge_report_v2.json").read_text(encoding="utf-8"))
     eval_metrics = json.loads((PROJECT_ROOT / "02_model_training" / "reports" / "eval_test_v2_metrics.json").read_text(encoding="utf-8"))
@@ -353,7 +380,8 @@ def main() -> None:
     gen_fig_5_4_privacy_blur_overlay()
     gen_fig_6_4_per_class_metrics(eval_metrics)
     gen_fig_6_5_ablation_reduction(ablation)
-    print("[FIGURES] Generated 7 high-DPI figures in", OUT_DIR)
+    crop_yolo_plots(pad=14)
+    print("[FIGURES] Generated 7 high-DPI figures + 4 auto-cropped YOLO plots in", OUT_DIR)
 
 
 if __name__ == "__main__":

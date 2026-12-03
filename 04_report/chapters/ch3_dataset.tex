@@ -3,7 +3,7 @@
 \section{Transition from Mid-Semester Baselines to a 6-Source Corpus}
 Mid-semester experimentation relied on two compact standalone datasets: a Kaggle CCTV Accident dataset (891 frames) and an Ultralytics Construction-PPE subset (1,416 images). While adequate for initial proof-of-concept validation, those datasets lacked indoor laboratory garments, welding helmets, and anatomical body-part annotations needed for visibility gating.
 
-To build a robust manufacturing laboratory corpus, the idempotent downloader (\code{01_dataset/scripts/download_datasets.py}) staged \textbf{6 labeled sources} totaling \textbf{36,460 raw scanned images} inside \code{01_dataset/raw/}:
+To build a dependable manufacturing laboratory corpus, our idempotent downloader (\code{01_dataset/scripts/download_datasets.py}) staged \textbf{6 labeled sources} totaling \textbf{36,460 raw scanned images} inside \code{01_dataset/raw/}:
 \begin{enumerate}
   \item \textbf{SH17} \cite{ahmad2024sh17} (8,099 raw; 7,991 valid unique): Core industrial manufacturing benchmark providing dense annotations for \code{person}, \code{face}, \code{head}, \code{hands}, \code{foot}, \code{glasses}, \code{gloves}, \code{shoes}, \code{safety-suit}, \code{face-guard}, and \code{ear-mufs}.
   \item \textbf{PPE by Laboratory} (2,223 raw; 2,177 valid unique): Indoor laboratory scenes supplying \code{lab_coat}, \code{goggles}, \code{Safety_Glasses}, \code{gloves}, and \code{person}.

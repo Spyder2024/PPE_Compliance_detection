@@ -61,56 +61,53 @@ Table~\ref{tab:per_class_v2} reports the exact held-out test metrics from \code{
 Core manufacturing PPE classes achieved strong operational accuracy: \code{apron_coat} reached \textbf{0.9150 AP@0.5} (0.8672 F1), \code{welding_helmet} reached \textbf{0.9049 AP@0.5} (0.8397 F1), \code{gloves} reached \textbf{0.8550 AP@0.5} (0.8274 F1), and \code{safety_glasses} reached \textbf{0.7295 AP@0.5} (0.8046 precision, 0.7237 F1). Visibility anchors \code{person} (0.8251 F1), \code{hands} (0.8129 F1), and \code{face} (0.8516 recall) provide reliable gating signals for both compliance evaluation and pre-write face anonymization.
 
 \section{Training Convergence, Confusion Matrix, PR and F1 Curves}
-Figures~\ref{fig:v2_results}--\ref{fig:v2_curves} present the training/validation loss convergence, normalized test confusion matrix, Precision-Recall curve, and F1-Confidence curve saved in \code{02_model_training/reports/plots_v2/}. Smooth monotonic decay in box and classification losses after mosaic closure at epoch 25 confirms stable convergence without overfitting.
+Figures~\ref{fig:v2_results}--\ref{fig:v2_curves} show the training and validation loss curves, normalized test confusion matrix, Precision-Recall curve, and F1-Confidence curve saved in \code{02_model_training/reports/plots_v2/}. Box and classification losses decay steadily after mosaic augmentation turns off at epoch 25, showing clean convergence without overfitting.
 
 \begin{figure}[!htb]
   \centering
-  \includegraphics[width=\textwidth]{results.png}
+  \includegraphics[width=0.98\textwidth]{crop_results.png}
   \caption{Model~1~v2 40-Epoch Training and Validation Loss and mAP Convergence Curves}
   \label{fig:v2_results}
 \end{figure}
-\FloatBarrier
 
 \begin{figure}[!htb]
   \centering
-  \includegraphics[width=0.82\textwidth]{confusion_matrix_normalized.png}
+  \includegraphics[width=0.88\textwidth]{crop_confusion_matrix_normalized.png}
   \caption{Model~1~v2 Normalized Confusion Matrix on the Held-Out Test Split (1,457 Images)}
   \label{fig:v2_cm}
 \end{figure}
-\FloatBarrier
 
 \begin{figure}[!htb]
   \centering
-  \begin{subfigure}[b]{0.76\textwidth}
+  \begin{subfigure}[b]{0.70\textwidth}
     \centering
-    \includegraphics[width=\textwidth]{BoxPR_curve.png}
+    \includegraphics[width=\textwidth]{crop_BoxPR_curve.png}
     \caption{Precision-Recall curve}
   \end{subfigure}
-  \par\vspace{0.35cm}
-  \begin{subfigure}[b]{0.76\textwidth}
+  \par\vspace{0.25cm}
+  \begin{subfigure}[b]{0.70\textwidth}
     \centering
-    \includegraphics[width=\textwidth]{BoxF1_curve.png}
+    \includegraphics[width=\textwidth]{crop_BoxF1_curve.png}
     \caption{F1-Confidence curve}
   \end{subfigure}
   \caption{Model~1~v2 Held-Out Test Precision-Recall and F1-Confidence Curves}
   \label{fig:v2_curves}
 \end{figure}
-\FloatBarrier
 
 \section{Error and Failure Analysis}
-Inspecting the confusion matrix (Figure~\ref{fig:v2_cm}) and per-class AP@0.5 / F1 distribution (Figure~\ref{fig:v2_per_class_bar}) reveals three concrete error modes and how the system mitigates them:
+Reviewing the confusion matrix (Figure~\ref{fig:v2_cm}) and the per-class AP@0.5 and F1 breakdown (Figure~\ref{fig:v2_per_class_bar}) highlights three concrete failure modes we observed during testing and how we handled each one:
 
 \begin{figure}[!htb]
   \centering
-  \includegraphics[width=0.92\textwidth]{fig_6_4_per_class_metrics.png}
+  \includegraphics[width=0.88\textwidth]{fig_6_4_per_class_metrics.png}
   \caption{Per-Class Held-Out Test AP@0.5 and F1 Comparison Across All 10 Canonical Classes}
   \label{fig:v2_per_class_bar}
 \end{figure}
-\FloatBarrier
+
 \begin{enumerate}
-  \item \textbf{Low-Support Small Objects (\code{foot} and \code{earmuffs}):} \code{foot} (757 corpus instances; 0.2672 F1) and \code{earmuffs} (318 corpus instances; 0.4332 F1) occupy very small pixel areas at $640 \times 640$ resolution. Critically, because \code{foot} acts as a \textit{visibility gate} rather than a direct penalty, missed \code{foot} detections transition \code{safety_shoes} to \code{NOT_VISIBLE} instead of generating false alarms.
-  \item \textbf{Transparent Eyewear under Glare (\code{safety_glasses}):} Clear polycarbonate safety glasses reflect overhead fluorescent lights, depressing recall (0.6577) relative to precision (0.8046). The 2.0\,s (75\%) sliding-window hysteresis absorbs isolated missed frames when an operator turns their head briefly.
-  \item \textbf{Long Lab Coat Torso Overlap (\code{apron_coat}):} Initial live tests flagged false \code{missing_apron_coat} alerts when full-length coats extended below a rigid $0.25h_p$--$0.70h_p$ torso box. Expanding the \code{apron_coat} zone to $0.15h_p$--$0.85h_p$ and switching to $\text{Overlap}_{\min} \ge 0.25$ at $\text{conf} \ge 0.25$ eliminated these false positives (verified in \code{test_apron_coat_relaxed_torso_overlap_prevents_false_positive}).
+  \item \textbf{Low-Support Small Objects (\code{foot} and \code{earmuffs}):} \code{foot} (757 corpus instances; 0.2672 F1) and \code{earmuffs} (318 corpus instances; 0.4332 F1) cover only a small pixel area at $640 \times 640$ input size. Because \code{foot} serves as a \textit{visibility gate} rather than a direct penalty, a missed \code{foot} box places \code{safety_shoes} in \code{NOT_VISIBLE} instead of firing a false alarm.
+  \item \textbf{Transparent Eyewear under Glare (\code{safety_glasses}):} Clear polycarbonate safety glasses reflect overhead fluorescent tubes, pulling recall down to 0.6577 even though precision stays at 0.8046. The 2.0\,s (75\%) sliding-window hysteresis absorbs brief single-frame misses when an operator turns away from the camera.
+  \item \textbf{Long Lab Coat Torso Overlap (\code{apron_coat}):} During early live testing, full-length lab coats triggered false \code{missing_apron_coat} alerts because the garment box extended below a fixed $0.25h_p$--$0.70h_p$ torso crop. Expanding the \code{apron_coat} zone to $0.15h_p$--$0.85h_p$ and switching to $\text{Overlap}_{\min} \ge 0.25$ at $\text{conf} \ge 0.25$ removed these false positives, verified by \code{test_apron_coat_relaxed_torso_overlap_prevents_false_positive}.
 \end{enumerate}
 
 \section{RTX 3050 Edge Hardware Benchmarks}

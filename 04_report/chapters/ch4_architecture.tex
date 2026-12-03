@@ -1,41 +1,57 @@
 \chapter{System Architecture and Methodology}
 
 \section{Deterministic Hot Path and Asynchronous Architecture}
-Real-time video analytics systems fail in production when blocking network calls, disk writes, or database locks execute inside the frame inference loop. Accordingly, our architecture strictly separates a \textbf{deterministic edge vision hot path} (\code{03_deployment/edge_worker/}) from \textbf{asynchronous persistence, alerting, and dashboard services} (\code{03_deployment/backend/} and \code{03_deployment/frontend/}), as depicted in Figure~\ref{fig:hotpath_arch}.
+Real-time video analytics stalls in production whenever blocking network requests, disk writes, or database locks run inside the frame inference loop. We therefore split the system into a \textbf{deterministic edge vision hot path} (\code{03_deployment/edge_worker/}) and \textbf{asynchronous persistence, alerting, and dashboard services} (\code{03_deployment/backend/} and \code{03_deployment/frontend/}), as shown in Figure~\ref{fig:hotpath_arch}.
 
-\begin{figure}[htbp]
+\begin{figure}[!htb]
 \centering
 \begin{tikzpicture}[
-  node distance=0.65cm and 0.48cm,
-  box/.style={rectangle, draw=black!75, rounded corners=2pt, minimum height=1.0cm, text width=2.85cm, align=center, font=\fontsize{8.5}{10}\selectfont, fill=gray!5},
+  node distance=1.45cm and 0.45cm,
+  box/.style={
+    rectangle, draw=black!75, rounded corners=2pt,
+    minimum height=1.8cm, text width=2.82cm, inner sep=4pt,
+    align=center, font=\fontsize{8.2}{10}\selectfont, fill=gray!5
+  },
   hot/.style={box, fill=blue!6, draw=blue!55!black},
   priv/.style={box, fill=green!6, draw=green!50!black},
   async/.style={box, fill=orange!6, draw=orange!60!black},
-  arr/.style={-{Stealth[length=2.2mm]}, thick}
+  arr/.style={-{Stealth[length=2.2mm]}, thick, shorten >=2pt, shorten <=2pt},
+  lbl/.style={font=\fontsize{7.5}{9}\selectfont\bfseries, fill=white, inner sep=1.5pt}
 ]
-  \node[hot] (cam) {1. Stream Ingest\\RTSP / Webcam / MP4\\(Ring Buffer, max=1)};
-  \node[hot, right=of cam] (yolo) {2. YOLO26s + ByteTrack\\4 FPS Paced,\\Anonymous Track\_ID};
-  \node[hot, right=of yolo] (comp) {3. Compliance Engine\\ROI + Visibility Gate\\+ 2.0s Hysteresis};
-  \node[priv, right=of comp] (blur) {4. Privacy Blur\\51x51 Gaussian +\\Top-25\% Fallback};
+  % Row 1: Deterministic Hot Path
+  \node[hot] (cam) {\textbf{1. Stream Ingest}\\RTSP / Webcam / MP4\\(Ring Buffer, max=1)};
+  \node[hot, right=of cam] (yolo) {\textbf{2. YOLO26s + ByteTrack}\\4\,FPS Paced,\\Anonymous \code{Track_ID}};
+  \node[hot, right=of yolo] (comp) {\textbf{3. Compliance Engine}\\ROI + Visibility Gate\\+ 2.0\,s Hysteresis};
+  \node[priv, right=of comp] (blur) {\textbf{4. Privacy Blur}\\51x51 Gaussian +\\Top-25\% Fallback};
 
-  \node[async, below=1.15cm of blur] (mjpeg) {MJPEG Preview\\Port 8001\\(/stream/\{id\})};
-  \node[async, below=1.15cm of comp] (api) {FastAPI Safety API\\Port 8000, X-API-Key,\\Disk Retry Queue};
-  \node[async, below=1.15cm of yolo] (db) {SQLite WAL DB\\+ 48h TTL Evidence\\+ Telegram Alerts};
-  \node[async, below=1.15cm of cam] (ui) {React Command Center\\Port 8501, WS Alerts,\\Zero ML Imports};
+  % Row 2: Asynchronous Services & UI (uniform 1.8cm height, 1.45cm below Row 1)
+  \node[async, below=1.45cm of cam] (ui) {\textbf{React Command Center}\\Port 8501, Live Alerts,\\Zero ML Imports};
+  \node[async, below=1.45cm of yolo] (db) {\textbf{SQLite WAL DB}\\+ 48\,h TTL Evidence\\+ Telegram Alerts};
+  \node[async, below=1.45cm of comp] (api) {\textbf{FastAPI Safety API}\\Port 8000, \code{X-API-Key},\\Disk Retry Queue};
+  \node[async, below=1.45cm of blur] (mjpeg) {\textbf{MJPEG Preview}\\Port 8001\\(\code{/stream/\{id\}})};
 
-  \draw[arr] (cam) -- (yolo);
-  \draw[arr] (yolo) -- (comp);
-  \draw[arr] (comp) -- (blur);
-  \draw[arr] (blur) -- (mjpeg);
-  \draw[arr] (blur.south west) -- ++(0,-0.38) -| (api.north);
-  \draw[arr] (api) -- (db);
-  \draw[arr] (api.south) -- ++(0,-0.38) -| (ui.south);
+  % Row 1 horizontal pipeline
+  \draw[arr] (cam.east) -- (yolo.west);
+  \draw[arr] (yolo.east) -- (comp.west);
+  \draw[arr] (comp.east) -- (blur.west);
+
+  % Blur -> MJPEG (direct vertical)
+  \draw[arr] ([xshift=0.45cm]blur.south) -- node[lbl, right=2pt] {Blurred MJPEG} ([xshift=0.45cm]mjpeg.north);
+
+  % Blur -> FastAPI via clean middle horizontal lane (no box overlap)
+  \draw[arr] ([xshift=-0.55cm]blur.south) -- ++(0,-0.72cm) -| node[lbl, pos=0.25, above=1pt] {HTTP POST} (api.north);
+
+  % FastAPI -> SQLite WAL DB (direct horizontal)
+  \draw[arr] (api.west) -- node[lbl, above=2pt] {WAL Write} (db.east);
+
+  % FastAPI -> React UI via dedicated bottom lane below Row 2 (zero border/text overlap)
+  \draw[arr] (api.south) -- ++(0,-0.55cm) -| node[lbl, pos=0.25, below=1pt] {\code{WS /ws/events}} (ui.south);
 \end{tikzpicture}
 \caption{Deterministic Edge Vision Hot Path and Asynchronous FastAPI / React Architecture}
 \label{fig:hotpath_arch}
 \end{figure}
 
-Within the hot path, \code{RTSPStreamReader} (\code{rtsp_reader.py}) runs a dedicated capture thread writing into a \textbf{drop-oldest ring buffer (\code{maxsize=1})} so the inference worker always processes the freshest frame without accumulating stale backlog latency. Inference is paced to 4\,FPS per camera bay to keep RTX~3050 VRAM well below 1.5\,GB while maintaining smooth real-time tracking. All confirmed violation HTTP posts execute asynchronously via \code{httpx.AsyncClient} with a bounded durable JSONL \code{DiskRetryQueue} (capped at 1,000 entries / 2\,MiB) so transient API outages never drop incidents.
+Inside the hot path, \code{RTSPStreamReader} (\code{rtsp_reader.py}) runs a dedicated capture thread writing into a \textbf{drop-oldest ring buffer (\code{maxsize=1})} so the worker always reads the newest frame instead of falling behind. We pace inference to 4\,FPS per camera bay to hold RTX~3050 VRAM well below 1.5\,GB while preserving smooth tracking. Confirmed violations post asynchronously through \code{httpx.AsyncClient} backed by a bounded JSONL \code{DiskRetryQueue} (capped at 1,000 entries / 2\,MiB) so brief API restarts never lose an event.
 
 \section{Dual Deployment Topology: Local PC vs. Cloud + Lab Capture Agent}
 To accommodate both GPU-equipped laboratory workstations and standard CPU-only classroom computers, the exact same \code{process_frame_sync()} vision pipeline operates in two selectable deployment modes (\code{DEPLOYMENT_MODE=local|cloud}), illustrated in Figure~\ref{fig:dual_deploy}.
