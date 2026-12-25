@@ -93,3 +93,13 @@ Thumbs.db
 05_explainer_video/content/*/*/.tts/
 05_explainer_video/site/*/ch*/audio/bgm/*.mp3
 05_explainer_video/site/*/ch*/audio/en/*.mp3
+05_explainer_video/site/*/ch*/audio/sfx/*.mp3
+
+# Standalone Conceptual Viva Spin-Off (Never Committed)
+Dam_Anomaly_Concept/
+
+# Local Scratch Archives & Unused Drafts
+04_report/*.zip
+COEP_BTech_Project_Report_Manufacturing_Lab_PPE.docx
+.agents/skills/papermorph/
+skills-lock.json

@@ -1,0 +1,11 @@
+{
+  "voice": "en-US-AndrewNeural",
+  "rate": "+1%",
+  "beats": {
+    "s01_problem": "Plugging a raw object detector into workshop CCTV creates three immediate failures. [[storms]]Single-frame flicker triggers thousands of alert storms. [[bench]]Whenever a worker stands waist-up behind a lathe bench, the system falsely flags missing shoes. [[privacy]]And storing raw frames exposes unblurred worker faces on disk.",
+    "s02_taxonomy": "The fix starts with how we label the scene. [[anchors]]We unified six datasets into ten classes, separating four anatomical visibility anchors—person, face, hands, and feet—from [[ppe]]six PPE items. [[funnel]]After deduplicating fourteen thousand five hundred ninety-two images, [[teachers]]two specialized teachers filled seven thousand eighty-nine missing training labels, [[vault]]never touching human validation or test data.",
+    "s03_logic": "At inference time, visibility gating prevents false alarms. [[guard]]When legs are cut off within fifteen pixels of the frame edge or hidden behind a bench, footwear is marked not visible—never a violation. [[or_logic]]Across every visible body part, strict logical OR catches any missing item, [[window]]while a two-second, seventy-five-percent sliding window [[counter]]cuts alert storms by ninety-eight percent.",
+    "s04_pipeline": "Privacy and speed are built straight into the hot path. [[buffer]]A drop-oldest buffer feeds {{YOLO26s|Yolo twenty-six S}} and ByteTrack, assigning anonymous track IDs with zero facial recognition. [[blur]]Before a single byte hits disk or network, a fifty-one-by-fifty-one Gaussian blur masks every face. [[metrics]]Running on a commodity RTX 3050, it reaches sixty-three point five frames per second.",
+    "s05_deploy": "The same architecture runs either [[local]]fully offline on a local GPU workstation, or [[cloud]]streams from a zero-GPU lab PC over an encrypted WebSocket tunnel to a cloud GPU. [[close]]Decoupling edge vision from alerting turns raw CCTV into reliable, privacy-first safety monitoring."
+  }
+}

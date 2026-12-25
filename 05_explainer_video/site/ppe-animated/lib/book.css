@@ -1,0 +1,27 @@
+/* Full-bleed dark industrial engineering canvas — zero slide chrome */
+:root {
+  --bg: #0B1120;
+  --stage-bg: #0B1120;
+  --ink: #F8FAFC;
+  --muted: #94A3B8;
+  --accent: #14B8A6;
+  --danger: #EF4444;
+  --warn: #F59E0B;
+}
+
+html, body {
+  background: #0B1120 !important;
+  color: #F8FAFC !important;
+  font-family: "Inter", "Segoe UI", system-ui, -apple-system, sans-serif !important;
+}
+
+#stage, #frame svg {
+  background: #0B1120 !important;
+}
+
+.caption, #caption {
+  font-family: "Inter", "Segoe UI", system-ui, sans-serif !important;
+  background: rgba(11, 17, 32, 0.85) !important;
+  color: #F8FAFC !important;
+  border: 1px solid rgba(148, 163, 184, 0.25) !important;
+}

@@ -1,0 +1,651 @@
+<!doctype html>
+<html lang="en" data-hold="1.1">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1">
+  <title>Real-Time PPE Compliance Monitoring — Animated Technical Explainer</title>
+  <link rel="stylesheet" href="../lib/engine.css">
+  <link rel="expect" href="#bar" blocking="render">
+</head>
+<body>
+<script src="../lib/engine.js"></script>
+<script src="../lib/film.js"></script>
+<script src="audio/en/timings.js"></script>
+<script src="../img/art.js"></script>
+<script>
+'use strict';
+
+const CHAPTER = {
+  number: 1,
+  title: 'Real-Time PPE Compliance Monitoring',
+  minutes: 2,
+  language: 'en',
+  film: true,
+  lead: false,
+  next: null
+};
+
+const FONT = 'Inter, Segoe UI, system-ui, sans-serif';
+const MONO = 'Consolas, Menlo, monospace';
+
+/* ---------- Inject SVG gradients & filters into the engine's <svg> ---------- */
+function ensureDefs() {
+  const svg = document.querySelector('#frame svg') || document.querySelector('svg');
+  if (!svg || svg.querySelector('#ppeDefs')) return;
+  const NS = 'http://www.w3.org/2000/svg';
+  const defs = document.createElementNS(NS, 'defs');
+  defs.id = 'ppeDefs';
+  defs.innerHTML = `
+    <linearGradient id="bayBg" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0%" stop-color="#080E1E"/>
+      <stop offset="55%" stop-color="#111B33"/>
+      <stop offset="100%" stop-color="#0F172A"/>
+    </linearGradient>
+    <linearGradient id="floorGrad" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0%" stop-color="#1E293B"/>
+      <stop offset="100%" stop-color="#0B1120"/>
+    </linearGradient>
+    <linearGradient id="cctvCone" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0%" stop-color="#38BDF8" stop-opacity="0.24"/>
+      <stop offset="100%" stop-color="#38BDF8" stop-opacity="0.02"/>
+    </linearGradient>
+    <radialGradient id="weldGlow" cx="50%" cy="50%" r="50%">
+      <stop offset="0%" stop-color="#FDE047" stop-opacity="0.85"/>
+      <stop offset="45%" stop-color="#F97316" stop-opacity="0.38"/>
+      <stop offset="100%" stop-color="#F97316" stop-opacity="0"/>
+    </radialGradient>
+    <radialGradient id="tealHalo" cx="50%" cy="50%" r="50%">
+      <stop offset="0%" stop-color="#14B8A6" stop-opacity="0.45"/>
+      <stop offset="70%" stop-color="#0D9488" stop-opacity="0.12"/>
+      <stop offset="100%" stop-color="#0D9488" stop-opacity="0"/>
+    </radialGradient>
+    <linearGradient id="frostGrad" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0%" stop-color="#38BDF8" stop-opacity="0.55"/>
+      <stop offset="50%" stop-color="#94A3B8" stop-opacity="0.72"/>
+      <stop offset="100%" stop-color="#0F172A" stop-opacity="0.85"/>
+    </linearGradient>
+  `;
+  svg.insertBefore(defs, svg.firstChild);
+}
+
+/* ---------- Floating micro-label pill (2-5 words max, zero slide chrome) ---------- */
+function pill(parent, x, y, text, color = '#38BDF8', opts = {}) {
+  const g = G(parent, { x, y, o: opts.o ?? 0 });
+  const fs = opts.size || 18;
+  const w = opts.w || Math.max(145, Math.round(text.length * (fs * 0.56) + 46));
+  const h = opts.h || 36;
+  mk('rect', {
+    x: -w / 2, y: -h / 2, width: w, height: h, rx: h / 2,
+    fill: 'rgba(8, 14, 30, 0.90)', stroke: color, 'stroke-width': 1.8
+  }, g);
+  mk('circle', { cx: -w / 2 + 16, cy: 0, r: 4.8, fill: color }, g);
+  T(g, text, {
+    x: -w / 2 + 28, y: 6, size: fs, weight: 650,
+    fill: '#F8FAFC', font: FONT, anchor: 'start'
+  });
+  return g;
+}
+
+/* ---------- Stylized articulated industrial worker silhouette ---------- */
+function drawWorker(parent, x, y, scale = 1, opts = {}) {
+  const g = G(parent, { x, y, s: scale, o: opts.o ?? 1 });
+  const col = opts.fill || '#94A3B8';
+  const stroke = opts.stroke || '#CBD5E1';
+  // Head
+  mk('circle', { cx: 0, cy: -135, r: 22, fill: col, stroke, 'stroke-width': 2 }, g);
+  // Subtle facial features (used in privacy blur scenes)
+  if (opts.faceDetail) {
+    mk('circle', { cx: -7, cy: -138, r: 2.5, fill: '#0F172A' }, g);
+    mk('circle', { cx: 7, cy: -138, r: 2.5, fill: '#0F172A' }, g);
+    mk('path', { d: 'M-6 -127 Q0 -123 6 -127', fill: 'none', stroke: '#0F172A', 'stroke-width': 2 }, g);
+  }
+  // Torso
+  mk('rect', { x: -28, y: -108, width: 56, height: 92, rx: 14, fill: col, stroke, 'stroke-width': 2 }, g);
+  // Arms + hands
+  mk('path', { d: 'M-28 -96 L-54 -44 L-40 -16', fill: 'none', stroke: col, 'stroke-width': 15, 'stroke-linecap': 'round', 'stroke-linejoin': 'round' }, g);
+  mk('path', { d: 'M28 -96 L56 -46 L42 -16', fill: 'none', stroke: col, 'stroke-width': 15, 'stroke-linecap': 'round', 'stroke-linejoin': 'round' }, g);
+  mk('circle', { cx: -40, cy: -14, r: 9, fill: '#E2E8F0' }, g);
+  mk('circle', { cx: 42, cy: -14, r: 9, fill: '#E2E8F0' }, g);
+  // Legs + feet (optional when occluded behind bench)
+  if (!opts.waistUp) {
+    mk('rect', { x: -24, y: -18, width: 20, height: 92, rx: 8, fill: '#64748B', stroke, 'stroke-width': 1.5 }, g);
+    mk('rect', { x: 4, y: -18, width: 20, height: 92, rx: 8, fill: '#64748B', stroke, 'stroke-width': 1.5 }, g);
+    mk('rect', { x: -28, y: 68, width: 28, height: 14, rx: 6, fill: '#475569', stroke, 'stroke-width': 1.5 }, g);
+    mk('rect', { x: 4, y: 68, width: 28, height: 14, rx: 6, fill: '#475569', stroke, 'stroke-width': 1.5 }, g);
+  }
+  return g;
+}
+
+/* ---------- Shared industrial workshop floor world ---------- */
+function buildWorkshopWorld(parent, opts = {}) {
+  ensureDefs();
+  const w = G(parent, {});
+  mk('rect', { x: -200, y: -200, width: 2000, height: 1200, fill: 'url(#bayBg)' }, w);
+
+  // Overhead steel ceiling truss & industrial bay lights
+  mk('line', { x1: -100, y1: 68, x2: 1700, y2: 68, stroke: '#1E293B', 'stroke-width': 8 }, w);
+  for (let bx = 180; bx <= 1420; bx += 310) {
+    mk('line', { x1: bx, y1: 0, x2: bx, y2: 68, stroke: '#1E293B', 'stroke-width': 5 }, w);
+    mk('rect', { x: bx - 44, y: 68, width: 88, height: 10, rx: 3, fill: '#334155' }, w);
+    mk('rect', { x: bx - 34, y: 78, width: 68, height: 4, fill: '#38BDF8', opacity: 0.45 }, w);
+  }
+
+  // Subtle background workshop grid lines
+  for (let gx = 0; gx <= 1600; gx += 160) {
+    mk('line', { x1: gx, y1: 80, x2: gx, y2: 660, stroke: '#1E293B', 'stroke-width': 1, opacity: 0.45 }, w);
+  }
+
+  // Workshop perspective floor
+  mk('rect', { x: -200, y: 645, width: 2000, height: 350, fill: 'url(#floorGrad)' }, w);
+  mk('line', { x1: -200, y1: 645, x2: 1800, y2: 645, stroke: '#334155', 'stroke-width': 2.5 }, w);
+
+  // Hazard ROI floor polygon (P_ROI)
+  if (opts.roi !== false) {
+    mk('polygon', {
+      points: '230,665 1370,665 1470,835 130,835',
+      fill: 'rgba(245, 158, 11, 0.06)', stroke: '#F59E0B', 'stroke-width': 2, 'stroke-dasharray': '12 8', opacity: 0.72
+    }, w);
+  }
+
+  // Overhead Smart CCTV Camera (top-left)
+  const cctv = G(w, { x: 145, y: 120, o: opts.cctv === false ? 0 : 1 });
+  mk('line', { x1: 0, y1: -52, x2: 0, y2: 0, stroke: '#64748B', 'stroke-width': 4 }, cctv);
+  mk('rect', { x: -16, y: -12, width: 46, height: 22, rx: 4, fill: '#E2E8F0', stroke: '#0F172A', 'stroke-width': 2 }, cctv);
+  mk('circle', { cx: 28, cy: -1, r: 5, fill: '#14B8A6' }, cctv);
+  const cone = mk('polygon', {
+    points: '175,120 1280,520 340,780',
+    fill: 'url(#cctvCone)', opacity: opts.cctv === false ? 0 : 0.85
+  }, w);
+
+  // Lathe Bench (left-center, x=300..650, hides worker's legs!)
+  const lathe = G(w, { o: opts.lathe === false ? 0 : 1 });
+  // Headstock & chuck
+  mk('rect', { x: 315, y: 455, width: 105, height: 95, rx: 6, fill: '#334155', stroke: '#64748B', 'stroke-width': 2 }, lathe);
+  mk('rect', { x: 420, y: 482, width: 32, height: 42, rx: 3, fill: '#475569', stroke: '#94A3B8', 'stroke-width': 1.5 }, lathe);
+  mk('rect', { x: 452, y: 495, width: 125, height: 16, fill: '#94A3B8' }, lathe); // spinning spindle
+  // Heavy steel bench body
+  mk('rect', { x: 295, y: 548, width: 360, height: 155, rx: 6, fill: '#1E293B', stroke: '#475569', 'stroke-width': 2.5 }, lathe);
+  mk('rect', { x: 318, y: 572, width: 140, height: 105, rx: 4, fill: '#0F172A', stroke: '#334155', 'stroke-width': 1.5 }, lathe);
+  mk('rect', { x: 482, y: 572, width: 150, height: 105, rx: 4, fill: '#0F172A', stroke: '#334155', 'stroke-width': 1.5 }, lathe);
+
+  // Welding Bay & animated sparks (right side, x=1120..1360)
+  const weld = G(w, { o: opts.weld === false ? 0 : 1 });
+  mk('rect', { x: 1125, y: 520, width: 225, height: 150, rx: 6, fill: '#1E293B', stroke: '#475569', 'stroke-width': 2.2 }, weld);
+  const weldGlow = mk('circle', { cx: 1215, cy: 505, r: 44, fill: 'url(#weldGlow)' }, weld);
+  const sparks = [];
+  for (let i = 0; i < 14; i++) {
+    const ang = -Math.PI * 0.15 - (i / 14) * Math.PI * 0.85;
+    const sp = mk('line', {
+      x1: 1215, y1: 505, x2: 1215, y2: 505,
+      stroke: i % 2 === 0 ? '#FDE047' : '#FB923C', 'stroke-width': 2.4, 'stroke-linecap': 'round'
+    }, weld);
+    sparks.push({ sp, ang, spd: 85 + (i % 4) * 35, ph: i * 0.21 });
+  }
+
+  function updateSparks(t) {
+    if (opts.weld === false) return;
+    const gScale = 36 + Math.sin(t * 22) * 10;
+    weldGlow.setAttribute('r', gScale.toFixed(1));
+    for (const s of sparks) {
+      const u = ((t * 1.65) + s.ph) % 1;
+      const r0 = u * s.spd;
+      const r1 = r0 + 11;
+      const x1 = 1215 + Math.cos(s.ang) * r0;
+      const y1 = 505 + Math.sin(s.ang) * r0 + u * u * 55;
+      const x2 = 1215 + Math.cos(s.ang) * r1;
+      const y2 = 505 + Math.sin(s.ang) * r1 + u * u * 64;
+      s.sp.setAttribute('x1', x1.toFixed(1));
+      s.sp.setAttribute('y1', y1.toFixed(1));
+      s.sp.setAttribute('x2', x2.toFixed(1));
+      s.sp.setAttribute('y2', y2.toFixed(1));
+      s.sp.setAttribute('opacity', ((1 - u) * 0.92).toFixed(2));
+    }
+  }
+
+  return { root: w, cone, lathe, weld, updateSparks };
+}
+
+/* =========================================================================
+   5 CONTINUOUS FULL-SCREEN ANIMATED SCENES
+   ========================================================================= */
+const BEATS = [
+  /* ---------- SCENE 1: THE HIDDEN WORKSHOP PROBLEM (0:00 - ~0:20) ---------- */
+  ['s01_problem', 'The Hidden Workshop Problem', (m, D) => {
+    const p = panel(0);
+    const cam = camera(p, D, { x: 800, y: 450, z: 1.0 });
+    const world = buildWorkshopWorld(cam.world, { roi: true, cctv: true, lathe: true, weld: true });
+
+    // Worker 1 behind lathe bench (waist-up visible; legs occluded!)
+    const wBench = drawWorker(cam.world, 485, 558, 1.05, { waistUp: true, faceDetail: true });
+    // Put lathe bench in front of worker's lower torso
+    cam.world.appendChild(world.lathe);
+
+    // Worker 2 walking across bay near welding station
+    const wWalk = drawWorker(cam.world, 940, 625, 1.05, { waistUp: false, faceDetail: true });
+
+    // Flickering raw detector boxes + alert storm counter
+    const stormG = G(cam.world, { o: 0 });
+    const stormBoxes = [
+      mk('rect', { x: 865, y: 445, width: 150, height: 270, rx: 4, fill: 'rgba(239,68,68,0.10)', stroke: '#EF4444', 'stroke-width': 2.5, 'stroke-dasharray': '8 5' }, stormG),
+      mk('rect', { x: 405, y: 385, width: 160, height: 175, rx: 4, fill: 'rgba(239,68,68,0.10)', stroke: '#EF4444', 'stroke-width': 2.5, 'stroke-dasharray': '8 5' }, stormG)
+    ];
+    const stormCounter = G(cam.world, { x: 1015, y: 205, o: 0 });
+    mk('rect', { x: -135, y: -32, width: 270, height: 64, rx: 14, fill: 'rgba(127, 29, 29, 0.88)', stroke: '#EF4444', 'stroke-width': 2 }, stormCounter);
+    const stormNum = T(stormCounter, '0 ALERTS', { x: 0, y: 10, size: 30, weight: 800, fill: '#FEE2E2', font: MONO, anchor: 'middle' });
+
+    // False MISSING SHOES callout pointing right at the solid lathe bench
+    const shoeFalse = pill(cam.world, 485, 650, 'FALSE ALARM · MISSING SHOES', '#EF4444', { size: 17, w: 305 });
+    const shoeArrow = path(cam.world, 'M485 628 L485 575', { fill: 'none', stroke: '#EF4444', 'stroke-width': 3 }, { d: 0 });
+
+    // Exposed unblurred face inside raw storage box
+    const privBox = G(cam.world, { x: 485, y: 416, o: 0 });
+    mk('rect', { x: -34, y: -34, width: 68, height: 68, rx: 6, fill: 'rgba(239, 68, 68, 0.16)', stroke: '#EF4444', 'stroke-width': 2.8 }, privBox);
+    const privLbl = pill(cam.world, 675, 340, 'Unblurred Face Stored', '#EF4444', { size: 17, w: 255 });
+
+    const tStorm = m('storms', 0);
+    const tBench = m('bench', 0);
+    const tPriv = m('privacy', 0);
+
+    show(stormG, tStorm, 0.3);
+    show(stormCounter, tStorm, 0.3);
+    sfx('suppress_tick', tStorm, 0.35);
+    show(shoeFalse, tBench, 0.35);
+    draw(shoeArrow, tBench, 0.4, out);
+    show(privBox, tPriv, 0.35);
+    show(privLbl, tPriv + 0.15, 0.35);
+
+    cam.to({ x: 760, y: 470, z: 1.06 }, 0.4, Math.max(4, D - 1), soft);
+
+    clockRun(t => {
+      world.updateSparks(t);
+      // Worker 2 walks smoothly across the bay
+      const wx = 910 + Math.sin(t * 0.7) * 55;
+      wWalk.setAttribute('transform', `translate(${wx.toFixed(1)}, 625) scale(1.05)`);
+
+      if (t >= tStorm) {
+        const sp = Math.min(1, (t - tStorm) / 4.2);
+        const val = Math.round(sp * 2616);
+        stormNum.textContent = `${val.toLocaleString()} ALERTS`;
+        const fl = 0.45 + 0.55 * Math.abs(Math.sin(t * 17));
+        stormBoxes[0].setAttribute('opacity', fl.toFixed(2));
+        stormBoxes[1].setAttribute('opacity', (1.2 - fl).toFixed(2));
+      }
+    }, D, { tail: true });
+  }, { pre: 1.5 }],
+
+  /* ---------- SCENE 2: 10-CLASS TAXONOMY & 2-TEACHER DATASET (~0:20 - ~0:39) ---------- */
+  ['s02_taxonomy', '10-Class Taxonomy & 2-Teacher Pipeline', (m, D) => {
+    const p = panel(0);
+    const cam = camera(p, D, { x: 800, y: 450, z: 1.0 });
+    buildWorkshopWorld(cam.world, { roi: false, cctv: false, lathe: false, weld: false });
+
+    // Central zoomed worker silhouette on left half (x=420, y=525, scale=1.9)
+    drawWorker(cam.world, 420, 525, 1.9, { waistUp: false, fill: '#334155', stroke: '#64748B' });
+
+    // 4 Anatomical Visibility Anchors (AMBER, left side of worker)
+    const anchors = G(cam.world, { o: 0 });
+    mk('rect', { x: 300, y: 215, width: 240, height: 470, rx: 14, fill: 'none', stroke: '#F59E0B', 'stroke-width': 2.2, 'stroke-dasharray': '8 6', opacity: 0.75 }, anchors);
+    mk('circle', { cx: 420, cy: 268, r: 44, fill: 'rgba(245,158,11,0.15)', stroke: '#F59E0B', 'stroke-width': 2.5 }, anchors);
+    mk('circle', { cx: 344, cy: 498, r: 22, fill: 'rgba(245,158,11,0.18)', stroke: '#F59E0B', 'stroke-width': 2.5 }, anchors);
+    mk('rect', { x: 362, y: 642, width: 118, height: 38, rx: 8, fill: 'rgba(245,158,11,0.16)', stroke: '#F59E0B', 'stroke-width': 2.5 }, anchors);
+
+    pill(anchors, 165, 220, 'person', '#F59E0B', { size: 17, w: 135, o: 1 });
+    pill(anchors, 165, 295, 'face', '#F59E0B', { size: 17, w: 135, o: 1 });
+    pill(anchors, 165, 498, 'hands', '#F59E0B', { size: 17, w: 135, o: 1 });
+    pill(anchors, 165, 660, 'foot', '#F59E0B', { size: 17, w: 135, o: 1 });
+    T(anchors, '4 VISIBILITY ANCHORS', { x: 165, y: 165, size: 14, weight: 800, fill: '#F59E0B', font: MONO, anchor: 'middle' });
+
+    // 6 PPE Classes (TEAL, right side of worker)
+    const ppeG = G(cam.world, { o: 0 });
+    T(ppeG, '6 PPE CLASSES', { x: 685, y: 165, size: 14, weight: 800, fill: '#14B8A6', font: MONO, anchor: 'middle' });
+    pill(ppeG, 685, 220, 'welding_helmet', '#14B8A6', { size: 16, w: 195, o: 1 });
+    pill(ppeG, 685, 285, 'safety_glasses', '#14B8A6', { size: 16, w: 195, o: 1 });
+    pill(ppeG, 685, 350, 'earmuffs', '#14B8A6', { size: 16, w: 195, o: 1 });
+    pill(ppeG, 685, 435, 'apron_coat', '#14B8A6', { size: 16, w: 195, o: 1 });
+    pill(ppeG, 685, 515, 'gloves', '#14B8A6', { size: 16, w: 195, o: 1 });
+    pill(ppeG, 685, 655, 'safety_shoes', '#14B8A6', { size: 16, w: 195, o: 1 });
+
+    // Right side: 6 Dataset Streams -> SHA-256 Deduplication Funnel -> 14,592 Clean Images
+    const funnelG = G(cam.world, { o: 0 });
+    const streamPaths = [];
+    for (let i = 0; i < 6; i++) {
+      const sy = 170 + i * 38;
+      const d = `M875 ${sy} Q980 ${sy} 1055 265`;
+      mk('path', { d, fill: 'none', stroke: '#38BDF8', 'stroke-width': 2.2, opacity: 0.65 }, funnelG);
+      const dot = mk('circle', { cx: 875, cy: sy, r: 4.5, fill: '#38BDF8' }, funnelG);
+      streamPaths.push({ dot, sy, ph: i * 0.17 });
+    }
+    T(funnelG, '6 SOURCE DATASETS', { x: 935, y: 145, size: 13, weight: 800, fill: '#38BDF8', font: MONO, anchor: 'middle' });
+    // Funnel polygon
+    mk('polygon', { points: '1055,185 1175,235 1175,295 1055,345', fill: 'rgba(14, 165, 233, 0.16)', stroke: '#38BDF8', 'stroke-width': 2.2 }, funnelG);
+    T(funnelG, 'SHA-256', { x: 1112, y: 260, size: 14, weight: 800, fill: '#E0F2FE', font: MONO, anchor: 'middle' });
+    T(funnelG, 'DEDUP', { x: 1112, y: 280, size: 12, weight: 700, fill: '#7DD3FC', font: MONO, anchor: 'middle' });
+
+    // 14,592 Clean Images readout
+    mk('rect', { x: 1215, y: 215, width: 290, height: 100, rx: 14, fill: 'rgba(8, 14, 30, 0.90)', stroke: '#38BDF8', 'stroke-width': 2 }, funnelG);
+    const imgCount = T(funnelG, '14,592', { x: 1360, y: 266, size: 40, weight: 800, fill: '#F8FAFC', font: MONO, anchor: 'middle' });
+    T(funnelG, 'CLEAN UNIFIED IMAGES', { x: 1360, y: 296, size: 13, weight: 700, fill: '#38BDF8', font: MONO, anchor: 'middle' });
+
+    // 2-Teacher Pseudo-Labeling (+7,089 Labels) -> Training Stream
+    const teachG = G(cam.world, { o: 0 });
+    pill(teachG, 1020, 455, 'Teacher A · PPE', '#14B8A6', { size: 16, w: 200, o: 1 });
+    pill(teachG, 1020, 520, 'Teacher B · Anchors', '#F59E0B', { size: 16, w: 205, o: 1 });
+    mk('path', { d: 'M1125 455 Q1190 455 1230 485', fill: 'none', stroke: '#14B8A6', 'stroke-width': 2.5, 'stroke-dasharray': '6 5' }, teachG);
+    mk('path', { d: 'M1125 520 Q1190 520 1230 495', fill: 'none', stroke: '#F59E0B', 'stroke-width': 2.5, 'stroke-dasharray': '6 5' }, teachG);
+    const tPkt = mk('circle', { cx: 1125, cy: 488, r: 6, fill: '#2DD4BF' }, teachG);
+    mk('rect', { x: 1235, y: 440, width: 270, height: 96, rx: 14, fill: 'rgba(13, 148, 136, 0.16)', stroke: '#14B8A6', 'stroke-width': 2.2 }, teachG);
+    T(teachG, '+7,089', { x: 1370, y: 488, size: 36, weight: 800, fill: '#2DD4BF', font: MONO, anchor: 'middle' });
+    T(teachG, 'MISSING TRAIN LABELS', { x: 1370, y: 516, size: 12.5, weight: 700, fill: '#CCFBF1', font: MONO, anchor: 'middle' });
+
+    // Locked 100% Human Val/Test Vault
+    const vaultG = G(cam.world, { x: 1370, y: 650, o: 0 });
+    mk('rect', { x: -165, y: -44, width: 330, height: 88, rx: 14, fill: 'rgba(16, 185, 129, 0.12)', stroke: '#10B981', 'stroke-width': 2.4 }, vaultG);
+    // Padlock icon
+    mk('rect', { x: -138, y: -8, width: 22, height: 18, rx: 3, fill: '#10B981' }, vaultG);
+    mk('path', { d: 'M-133 -8 V-15 A6 6 0 0 1 -121 -15 V-8', fill: 'none', stroke: '#10B981', 'stroke-width': 3 }, vaultG);
+    T(vaultG, '100% HUMAN VAL / TEST', { x: 15, y: -4, size: 17, weight: 800, fill: '#34D399', font: MONO, anchor: 'middle' });
+    T(vaultG, 'ZERO SYNTHETIC LABELS', { x: 15, y: 22, size: 13, weight: 700, fill: '#A7F3D0', font: MONO, anchor: 'middle' });
+
+    const tAnch = m('anchors', 0);
+    const tPpe = m('ppe', 0);
+    const tFun = m('funnel', 0);
+    const tTeach = m('teachers', 0);
+    const tVault = m('vault', 0);
+
+    show(anchors, tAnch, 0.6);
+    show(ppeG, tPpe, 0.6);
+    show(funnelG, tFun, 0.6);
+    show(teachG, tTeach, 0.6);
+    show(vaultG, tVault, 0.6);
+
+    clockRun(t => {
+      if (t >= tFun) {
+        const uCount = Math.min(1, (t - tFun) / 1.8);
+        imgCount.textContent = Math.round(uCount * 14592).toLocaleString();
+        for (const s of streamPaths) {
+          const u = ((t * 0.7) + s.ph) % 1;
+          const x = (1 - u) * (1 - u) * 875 + 2 * (1 - u) * u * 980 + u * u * 1055;
+          const y = (1 - u) * (1 - u) * s.sy + 2 * (1 - u) * u * s.sy + u * u * 265;
+          s.dot.setAttribute('cx', x.toFixed(1));
+          s.dot.setAttribute('cy', y.toFixed(1));
+        }
+      }
+      if (t >= tTeach) {
+        const u = (t * 0.9) % 1;
+        tPkt.setAttribute('cx', (1125 + u * 110).toFixed(1));
+      }
+    }, D, { tail: true });
+  }],
+
+  /* ---------- SCENE 3: VISIBILITY-GATED OR LOGIC & 2.0s HYSTERESIS (~0:39 - ~1:02) ---------- */
+  ['s03_logic', 'Visibility-Gated OR & 2.0s Hysteresis', (m, D) => {
+    const p = panel(0);
+    const cam = camera(p, D, { x: 760, y: 460, z: 1.04 });
+    const world = buildWorkshopWorld(cam.world, { roi: true, cctv: false, lathe: true, weld: false });
+
+    // Worker behind lathe bench
+    drawWorker(cam.world, 485, 558, 1.08, { waistUp: true, faceDetail: false });
+    cam.world.appendChild(world.lathe);
+
+    // 15 px bottom-edge guard line & NOT VISIBLE badge
+    const guardG = G(cam.world, { o: 0 });
+    mk('line', { x1: 230, y1: 552, x2: 710, y2: 552, stroke: '#38BDF8', 'stroke-width': 3, 'stroke-dasharray': '10 6' }, guardG);
+    pill(guardG, 485, 610, '15 px Guard · NOT VISIBLE', '#94A3B8', { size: 16, w: 280, o: 1 });
+    pill(guardG, 485, 665, 'Footwear · NO ALERT', '#64748B', { size: 15, w: 230, o: 1 });
+
+    // Strict OR logic above bench: bare hands + expanded torso zone (0.15-0.85 h)
+    const orG = G(cam.world, { o: 0 });
+    // Expanded torso zone
+    mk('rect', { x: 438, y: 425, width: 94, height: 112, rx: 8, fill: 'rgba(20, 184, 166, 0.14)', stroke: '#14B8A6', 'stroke-width': 2.2, 'stroke-dasharray': '6 4' }, orG);
+    pill(orG, 705, 440, 'Torso (0.15–0.85h) · Apron ✓', '#14B8A6', { size: 15, w: 275, o: 1 });
+    // Bare hands detection box
+    mk('rect', { x: 512, y: 516, width: 42, height: 42, rx: 6, fill: 'rgba(245, 158, 11, 0.22)', stroke: '#F59E0B', 'stroke-width': 2.8 }, orG);
+    pill(orG, 725, 515, 'Hands Visible · Gloves ✗', '#F59E0B', { size: 16, w: 255, o: 1 });
+    pill(orG, 485, 315, 'Strict Logical OR Gate', '#F59E0B', { size: 17, w: 245, o: 1 });
+
+    // Right side: Kinetic Alert Reduction Counter (2,616 -> 46 · 98.24% Reduction)
+    const cntG = G(cam.world, { x: 1215, y: 270, o: 0 });
+    mk('rect', { x: -240, y: -105, width: 480, height: 210, rx: 18, fill: 'rgba(8, 14, 30, 0.92)', stroke: '#14B8A6', 'stroke-width': 2.4 }, cntG);
+    T(cntG, 'ALERT STORM SUPPRESSION', { x: 0, y: -68, size: 14, weight: 800, fill: '#94A3B8', font: MONO, anchor: 'middle' });
+    const bigCount = T(cntG, '2,616', { x: 0, y: 8, size: 68, weight: 800, fill: '#EF4444', font: MONO, anchor: 'middle' });
+    const redBadge = pill(cntG, 0, 62, '98.24% Fewer Alerts · 60s Cooldown', '#14B8A6', { size: 16, w: 360, o: 0 });
+
+    // Bottom-right: Live 2.0s Sliding-Window Waveform (75% threshold)
+    const winG = G(cam.world, { x: 960, y: 455, o: 0 });
+    mk('rect', { x: 0, y: 0, width: 510, height: 185, rx: 16, fill: 'rgba(8, 14, 30, 0.92)', stroke: '#38BDF8', 'stroke-width': 2 }, winG);
+    T(winG, '2.0s SLIDING WINDOW · 75% THRESHOLD', { x: 22, y: 32, size: 13.5, weight: 800, fill: '#38BDF8', font: MONO, anchor: 'start' });
+    mk('line', { x1: 22, y1: 82, x2: 488, y2: 82, stroke: '#F59E0B', 'stroke-width': 1.6, 'stroke-dasharray': '6 5', opacity: 0.85 }, winG);
+    T(winG, '75%', { x: 484, y: 74, size: 12, weight: 800, fill: '#F59E0B', font: MONO, anchor: 'end' });
+    const winWave = mk('path', { d: 'M22 152 L488 152', fill: 'none', stroke: '#38BDF8', 'stroke-width': 3 }, winG);
+    const winCursor = mk('line', { x1: 22, y1: 48, x2: 22, y2: 162, stroke: '#14B8A6', 'stroke-width': 2.5 }, winG);
+    const winLock = T(winG, '1 CLEAN ALERT FIRED', { x: 484, y: 168, size: 13, weight: 800, fill: '#14B8A6', font: MONO, anchor: 'end', o: 0 });
+
+    const tGuard = m('guard', 0);
+    const tOr = m('or_logic', 0);
+    const tWin = m('window', 0);
+    const tCnt = m('counter', 0);
+
+    cam.to({ x: 800, y: 465, z: 1.0 }, 0.3, 2.0, soft);
+    show(guardG, tGuard, 0.5);
+    show(orG, tOr, 0.5);
+    show(winG, tWin, 0.5);
+    show(winLock, tWin + 2.6, 0.4);
+    sfx('suppress_tick', tCnt, 0.5);
+    show(cntG, tCnt - 0.3, 0.5);
+    show(redBadge, tCnt + 1.4, 0.5);
+
+    clockRun(t => {
+      if (t >= tWin) {
+        const wp = Math.min(1, (t - tWin) / 3.2);
+        const cx = 22 + wp * 466;
+        winCursor.setAttribute('x1', cx.toFixed(1));
+        winCursor.setAttribute('x2', cx.toFixed(1));
+        let d = 'M22 152';
+        for (let x = 22; x <= cx; x += 6) {
+          const u = (x - 22) / 466;
+          let y = 152;
+          if (u > 0.12 && u < 0.16) y = 68; // 1-frame flicker absorbed
+          else if (u > 0.31 && u < 0.34) y = 76; // brief glitch absorbed
+          else if (u > 0.48) y = 152 - Math.min(1, (u - 0.48) / 0.16) * 86 + Math.sin(u * 38) * 2; // sustained >=75%
+          d += ` L${x.toFixed(1)} ${y.toFixed(1)}`;
+        }
+        winWave.setAttribute('d', d);
+      }
+
+      if (t >= tCnt) {
+        const cp = Math.min(1, (t - tCnt) / 1.8);
+        const eased = 1 - Math.pow(1 - cp, 3);
+        const val = Math.round(2616 - eased * (2616 - 46));
+        bigCount.textContent = val.toLocaleString();
+        bigCount.setAttribute('fill', cp > 0.8 ? '#2DD4BF' : '#EF4444');
+      }
+    }, D, { tail: true });
+  }],
+
+  /* ---------- SCENE 4: PRE-WRITE PRIVACY BLUR & EDGE PIPELINE (~1:02 - ~1:26) ---------- */
+  ['s04_pipeline', 'Pre-Write Privacy Blur & Edge Hot Path', (m, D) => {
+    const p = panel(0);
+    const cam = camera(p, D, { x: 800, y: 450, z: 1.0 });
+    buildWorkshopWorld(cam.world, { roi: false, cctv: false, lathe: false, weld: false });
+
+    // Horizontal hot-path backbone (y=360)
+    const trackLine = path(cam.world, 'M130 360 L1140 360', { fill: 'none', stroke: '#38BDF8', 'stroke-width': 3, 'stroke-dasharray': '8 6', opacity: 0.65 }, { d: 0 });
+    const splitTop = path(cam.world, 'M1140 360 Q1210 360 1255 250', { fill: 'none', stroke: '#14B8A6', 'stroke-width': 3 }, { d: 0 });
+    const splitBot = path(cam.world, 'M1140 360 Q1210 360 1255 470', { fill: 'none', stroke: '#F59E0B', 'stroke-width': 3 }, { d: 0 });
+
+    // Traveling live frame packet
+    const framePkt = mk('rect', { x: 120, y: 350, width: 22, height: 20, rx: 4, fill: '#38BDF8', opacity: 0 }, cam.world);
+
+    // Node 1: Drop-Oldest Buffer (max=1)
+    const nBuf = G(cam.world, { x: 245, y: 360, o: 0 });
+    mk('rect', { x: -115, y: -64, width: 230, height: 128, rx: 16, fill: 'rgba(8, 14, 30, 0.92)', stroke: '#38BDF8', 'stroke-width': 2.2 }, nBuf);
+    T(nBuf, 'DROP-OLDEST', { x: 0, y: -12, size: 18, weight: 800, fill: '#F8FAFC', font: FONT, anchor: 'middle' });
+    T(nBuf, 'BUFFER · max=1', { x: 0, y: 18, size: 15, weight: 700, fill: '#38BDF8', font: MONO, anchor: 'middle' });
+
+    // Node 2: YOLO26s + ByteTrack (Track_12, Zero Facial Rec)
+    const nYolo = G(cam.world, { x: 585, y: 360, o: 0 });
+    mk('rect', { x: -130, y: -74, width: 260, height: 148, rx: 16, fill: 'rgba(8, 14, 30, 0.92)', stroke: '#14B8A6', 'stroke-width': 2.4 }, nYolo);
+    T(nYolo, 'YOLO26s + ByteTrack', { x: 0, y: -26, size: 19, weight: 800, fill: '#F8FAFC', font: FONT, anchor: 'middle' });
+    pill(nYolo, 0, 12, 'Anonymous · Track_12', '#14B8A6', { size: 14.5, w: 215, h: 30, o: 1 });
+    T(nYolo, 'ZERO FACIAL RECOGNITION', { x: 0, y: 50, size: 11.5, weight: 700, fill: '#94A3B8', font: MONO, anchor: 'middle' });
+
+    // Node 3: 51x51 Pre-Write Gaussian Blur Sweep + Upper-25% Fallback Shield
+    const nBlur = G(cam.world, { x: 965, y: 360, o: 0 });
+    mk('rect', { x: -145, y: -96, width: 290, height: 192, rx: 18, fill: 'rgba(8, 14, 30, 0.94)', stroke: '#38BDF8', 'stroke-width': 2.6 }, nBlur);
+    T(nBlur, 'PRE-WRITE PRIVACY BLUR', { x: 0, y: -64, size: 13.5, weight: 800, fill: '#38BDF8', font: MONO, anchor: 'middle' });
+    // Mini face avatar inside node
+    mk('circle', { cx: 0, cy: -8, r: 34, fill: '#64748B', stroke: '#CBD5E1', 'stroke-width': 2 }, nBlur);
+    mk('circle', { cx: -10, cy: -13, r: 3.5, fill: '#0F172A' }, nBlur);
+    mk('circle', { cx: 10, cy: -13, r: 3.5, fill: '#0F172A' }, nBlur);
+    mk('path', { d: 'M-9 2 Q0 8 9 2', fill: 'none', stroke: '#0F172A', 'stroke-width': 2.5 }, nBlur);
+    // Frosted glass blur mask sweeping across the face
+    const blurMask = mk('rect', { x: -40, y: -46, width: 0, height: 76, rx: 10, fill: 'url(#frostGrad)', stroke: '#38BDF8', 'stroke-width': 1.6 }, nBlur);
+    const blurBar = mk('line', { x1: -40, y1: -50, x2: -40, y2: 34, stroke: '#38BDF8', 'stroke-width': 3.5 }, nBlur);
+    T(nBlur, '51×51 Gaussian · 25% Fallback', { x: 0, y: 66, size: 13, weight: 700, fill: '#BAE6FD', font: MONO, anchor: 'middle' });
+
+    // Split Output 1: Anonymized MJPEG Preview (top-right)
+    const outMjpeg = G(cam.world, { x: 1395, y: 245, o: 0 });
+    mk('rect', { x: -140, y: -56, width: 280, height: 112, rx: 14, fill: 'rgba(13, 148, 136, 0.14)', stroke: '#14B8A6', 'stroke-width': 2.2 }, outMjpeg);
+    T(outMjpeg, 'Anonymized MJPEG', { x: 0, y: -8, size: 19, weight: 800, fill: '#F8FAFC', font: FONT, anchor: 'middle' });
+    T(outMjpeg, 'LIVE BLURRED STREAM', { x: 0, y: 22, size: 12.5, weight: 700, fill: '#2DD4BF', font: MONO, anchor: 'middle' });
+
+    // Split Output 2: Async FastAPI + SQLite WAL + 48h TTL
+    const outDb = G(cam.world, { x: 1395, y: 475, o: 0 });
+    mk('rect', { x: -140, y: -62, width: 280, height: 124, rx: 14, fill: 'rgba(245, 158, 11, 0.12)', stroke: '#F59E0B', 'stroke-width': 2.2 }, outDb);
+    T(outDb, 'FastAPI + SQLite WAL', { x: 0, y: -16, size: 18, weight: 800, fill: '#F8FAFC', font: FONT, anchor: 'middle' });
+    pill(outDb, 0, 24, '48h TTL Auto-Expire', '#F59E0B', { size: 14.5, w: 215, h: 30, o: 1 });
+
+    // Lower Kinetic Verified Benchmark Strip (RTX 3050)
+    const metG = G(cam.world, { x: 800, y: 715, o: 0 });
+    const kpis = [
+      [-515, '63.5 FPS', 'FP32 · RTX 3050', '#14B8A6'],
+      [-175, '71.3 MB', 'VRAM · FP16', '#38BDF8'],
+      [165, '0.700', 'mAP@0.5 · 10-CLASS', '#F59E0B'],
+      [515, '0.915 / 0.905', 'APRON · HELMET · 0.855 GLOVES', '#A855F7']
+    ];
+    for (const [kx, big, sub, col] of kpis) {
+      mk('rect', { x: kx - 155, y: -56, width: 310, height: 112, rx: 16, fill: 'rgba(8, 14, 30, 0.92)', stroke: col, 'stroke-width': 2.2 }, metG);
+      T(metG, big, { x: kx, y: 2, size: 32, weight: 800, fill: col, font: MONO, anchor: 'middle' });
+      T(metG, sub, { x: kx, y: 34, size: 12, weight: 700, fill: '#CBD5E1', font: MONO, anchor: 'middle' });
+    }
+
+    const tBuf = m('buffer', 0);
+    const tBlur = m('blur', 0);
+    const tMet = m('metrics', 0);
+
+    draw(trackLine, tBuf, 0.9, out);
+    show(nBuf, tBuf, 0.45);
+    show(nYolo, tBuf + 0.5, 0.45);
+    sfx('blur_sweep', tBlur, 0.5);
+    show(nBlur, tBlur, 0.45);
+    draw(splitTop, tBlur + 1.0, 0.6, out);
+    draw(splitBot, tBlur + 1.0, 0.6, out);
+    show(outMjpeg, tBlur + 1.3, 0.45);
+    show(outDb, tBlur + 1.45, 0.45);
+    show(metG, tMet, 0.6);
+
+    clockRun(t => {
+      if (t >= tBuf) {
+        const u = ((t - tBuf) * 0.42) % 1;
+        framePkt.setAttribute('x', (130 + u * 990).toFixed(1));
+        framePkt.setAttribute('opacity', '0.92');
+      }
+      if (t >= tBlur) {
+        const bp = Math.min(1, (t - tBlur) / 1.35);
+        const bw = bp * 80;
+        blurMask.setAttribute('width', bw.toFixed(1));
+        blurBar.setAttribute('x1', (-40 + bw).toFixed(1));
+        blurBar.setAttribute('x2', (-40 + bw).toFixed(1));
+      }
+    }, D, { tail: true });
+  }],
+
+  /* ---------- SCENE 5: DUAL DEPLOYMENT & CLOSING IMPACT (~1:26 - ~1:50) ---------- */
+  ['s05_deploy', 'Dual Deployment & Closing Impact', (m, D) => {
+    const p = panel(0);
+    const cam = camera(p, D + 4.0, { x: 800, y: 455, z: 1.04 });
+    const world = buildWorkshopWorld(cam.world, { roi: true, cctv: false, lathe: true, weld: false });
+
+    cam.to({ x: 800, y: 450, z: 0.96 }, 0.2, 4.5, soft);
+
+    // Left Deployment Mode: Local GPU Workstation (Offline)
+    const locG = G(cam.world, { x: 350, y: 280, o: 0 });
+    mk('rect', { x: -185, y: -90, width: 370, height: 180, rx: 18, fill: 'rgba(8, 14, 30, 0.92)', stroke: '#14B8A6', 'stroke-width': 2.4 }, locG);
+    T(locG, 'LOCAL GPU WORKSTATION', { x: 0, y: -42, size: 17, weight: 800, fill: '#2DD4BF', font: MONO, anchor: 'middle' });
+    T(locG, '100% Offline Edge Stack', { x: 0, y: -4, size: 22, weight: 700, fill: '#F8FAFC', font: FONT, anchor: 'middle' });
+    pill(locG, 0, 46, 'Zero Cloud Dependency', '#14B8A6', { size: 15, w: 235, h: 32, o: 1 });
+
+    // Right Deployment Mode: Zero-GPU Lab PC -> WSS TLS Tunnel -> Cloud GPU
+    const cldG = G(cam.world, { x: 1185, y: 280, o: 0 });
+    mk('rect', { x: -295, y: -90, width: 195, height: 180, rx: 16, fill: 'rgba(8, 14, 30, 0.92)', stroke: '#38BDF8', 'stroke-width': 2.2 }, cldG);
+    T(cldG, 'ZERO-GPU', { x: -197, y: -18, size: 17, weight: 800, fill: '#38BDF8', font: MONO, anchor: 'middle' });
+    T(cldG, 'LAB PC', { x: -197, y: 12, size: 20, weight: 800, fill: '#F8FAFC', font: FONT, anchor: 'middle' });
+    // Encrypted WSS TLS Tunnel
+    mk('line', { x1: -98, y1: 0, x2: 88, y2: 0, stroke: '#F59E0B', 'stroke-width': 3.5, 'stroke-dasharray': '8 6' }, cldG);
+    pill(cldG, -5, -42, 'WSS TLS Tunnel', '#F59E0B', { size: 14, w: 175, h: 30, o: 1 });
+    const tlsPkt = mk('circle', { cx: -98, cy: 0, r: 6.5, fill: '#F59E0B' }, cldG);
+    mk('rect', { x: 92, y: -90, width: 205, height: 180, rx: 16, fill: 'rgba(8, 14, 30, 0.92)', stroke: '#A855F7', 'stroke-width': 2.2 }, cldG);
+    T(cldG, 'CLOUD GPU', { x: 194, y: -18, size: 17, weight: 800, fill: '#C084FC', font: MONO, anchor: 'middle' });
+    T(cldG, 'SERVER', { x: 194, y: 12, size: 20, weight: 800, fill: '#F8FAFC', font: FONT, anchor: 'middle' });
+
+    // Convergence lines -> Minimalist Live Console + WebSocket Alert Chime
+    const convL = path(cam.world, 'M350 370 Q490 540 650 595', { fill: 'none', stroke: '#14B8A6', 'stroke-width': 2.8, 'stroke-dasharray': '7 6' }, { d: 0 });
+    const convR = path(cam.world, 'M1375 370 Q1170 540 950 595', { fill: 'none', stroke: '#A855F7', 'stroke-width': 2.8, 'stroke-dasharray': '7 6' }, { d: 0 });
+
+    const consoleG = G(cam.world, { x: 800, y: 605, o: 0 });
+    mk('circle', { cx: 0, cy: 0, r: 105, fill: 'url(#tealHalo)' }, consoleG);
+    mk('rect', { x: -165, y: -56, width: 330, height: 112, rx: 16, fill: 'rgba(8, 14, 30, 0.94)', stroke: '#14B8A6', 'stroke-width': 2.6 }, consoleG);
+    T(consoleG, 'LIVE SAFETY CONSOLE', { x: 0, y: -14, size: 17, weight: 800, fill: '#F8FAFC', font: MONO, anchor: 'middle' });
+    pill(consoleG, 0, 24, 'Instant WS Alert + Chime', '#14B8A6', { size: 15, w: 255, h: 30, o: 1 });
+    const chimeRings = [0, 1].map(() =>
+      mk('circle', { cx: 0, cy: 0, r: 50, fill: 'none', stroke: '#2DD4BF', 'stroke-width': 2.5, opacity: 0 }, consoleG)
+    );
+
+    // Clean closing veil + 1-line closing thought + smooth fade out
+    const veil = mk('rect', { x: 0, y: 0, width: 1600, height: 900, fill: '#080E1E' }, p);
+    put(veil, { o: 0 });
+    const closeLine = T(p, "Detect What's Visible.  Filter the Noise.  Protect Both Safety and Privacy.", {
+      x: 800, y: 455, size: 38, weight: 700, fill: '#F8FAFC', font: FONT, anchor: 'middle', o: 0
+    });
+    const closeBar = mk('rect', { x: 630, y: 486, width: 340, height: 4, rx: 2, fill: '#14B8A6' }, p);
+    put(closeBar, { o: 0 });
+    const fadeOut = mk('rect', { x: 0, y: 0, width: 1600, height: 900, fill: '#080E1E' }, p);
+    put(fadeOut, { o: 0 });
+
+    const tLoc = m('local', 0);
+    const tCld = m('cloud', 0);
+    const tClose = m('close', 0);
+
+    show(locG, tLoc, 0.55);
+    draw(convL, tLoc + 0.4, 0.7, out);
+    show(cldG, tCld, 0.55);
+    draw(convR, tCld + 0.4, 0.7, out);
+    sfx('ws_chime', tCld + 1.2, 0.55);
+    show(consoleG, tCld + 0.9, 0.55);
+
+    tw(veil, { o: 0.78 }, tClose + 2.2, 1.1, soft);
+    show(closeLine, tClose + 2.6, 0.9, soft);
+    tw(closeBar, { o: 0.92 }, tClose + 2.8, 0.8, soft);
+    tw(fadeOut, { o: 1.0 }, D + 3.0, 1.0, soft);
+    prog(() => {}, 0, D + 4.0);
+
+    clockRun(t => {
+      if (t >= tCld) {
+        const u = ((t - tCld) * 0.85) % 1;
+        tlsPkt.setAttribute('cx', (-98 + u * 186).toFixed(1));
+        chimeRings.forEach((rg, idx) => {
+          const ru = ((t - tCld) * 0.65 + idx * 0.5) % 1;
+          rg.setAttribute('r', (65 + ru * 115).toFixed(1));
+          rg.setAttribute('opacity', ((1 - ru) * 0.65).toFixed(2));
+        });
+      }
+    }, D + 4.0, { tail: true });
+  }]
+].map(([id, title, run, extra]) => ({ id, title, run, ...extra }));
+
+music('audio/bgm/ambient.mp3', ['s01_problem', 's02_taxonomy', 's03_logic', 's04_pipeline', 's05_deploy'], 0.14, 1.5);
+
+boot();
+</script>
+</body>
+</html>

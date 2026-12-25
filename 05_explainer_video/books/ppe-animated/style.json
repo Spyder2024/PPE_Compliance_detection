@@ -1,0 +1,38 @@
+{
+  "schema": 1,
+  "tier": "documentary",
+  "book": {
+    "title": "Real-Time PPE Compliance Monitoring — Animated Technical Explainer",
+    "slug": "ppe-animated",
+    "language": "en",
+    "readers": "Engineering and industrial safety audience",
+    "pilot": "ch01"
+  },
+  "words": "Pure full-screen 1920x1080 continuous animated technical explainer (~110s, 30 FPS) with zero slides, zero bullet cards, zero university/student branding, 100% verified metrics, and one continuous industrial workshop visual world.",
+  "look": {
+    "ground": "#0B1120",
+    "palette": {
+      "bg_deep": "#0B1120",
+      "bg_bay": "#131C31",
+      "amber": "#F59E0B",
+      "teal": "#14B8A6",
+      "cyan": "#38BDF8",
+      "crimson": "#EF4444",
+      "ink": "#F8FAFC"
+    },
+    "fonts": "Inter, Segoe UI, system-ui, sans-serif"
+  },
+  "voice": {
+    "engine": "edge",
+    "voice": "en-US-AndrewNeural",
+    "rate": "+1%"
+  },
+  "pacing": {
+    "minutes": 1.85,
+    "beats": 5
+  },
+  "angle": "Visibility-gated OR compliance logic, 2.0s temporal hysteresis, and pre-write privacy blur turn raw workshop CCTV into reliable 63.5 FPS safety monitoring.",
+  "music": {
+    "source": "Synthesized modern ambient documentary underscore + light suppression tick, blur sweep, and WebSocket chime cues"
+  }
+}

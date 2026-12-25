@@ -1,0 +1,187 @@
+1
+00:00:01,600 --> 00:00:04,568
+Plugging a raw object detector into workshop
+
+2
+00:00:04,568 --> 00:00:07,132
+CCTV creates three immediate failures.
+
+3
+00:00:07,132 --> 00:00:08,816
+Single-frame flicker triggers
+
+4
+00:00:08,816 --> 00:00:10,325
+thousands of alert storms.
+
+5
+00:00:10,325 --> 00:00:11,765
+Whenever a worker stands
+
+6
+00:00:11,765 --> 00:00:13,566
+waist-up behind a lathe bench,
+
+7
+00:00:13,566 --> 00:00:15,906
+the system falsely flags missing shoes.
+
+8
+00:00:15,906 --> 00:00:17,921
+And storing raw frames exposes
+
+9
+00:00:17,921 --> 00:00:20,004
+unblurred worker faces on disk.
+
+10
+00:00:21,204 --> 00:00:23,530
+The fix starts with how we label the scene.
+
+11
+00:00:23,530 --> 00:00:26,692
+We unified six datasets into ten classes,
+
+12
+00:00:26,692 --> 00:00:28,697
+separating four anatomical
+
+13
+00:00:28,697 --> 00:00:30,702
+visibility anchors—person,
+
+14
+00:00:30,702 --> 00:00:33,864
+face, hands, and feet—from six PPE items.
+
+15
+00:00:33,864 --> 00:00:35,901
+After deduplicating fourteen thousand
+
+16
+00:00:35,901 --> 00:00:37,608
+five hundred ninety-two images,
+
+17
+00:00:37,608 --> 00:00:39,645
+two specialized teachers filled seven
+
+18
+00:00:39,645 --> 00:00:42,122
+thousand eighty-nine missing training labels,
+
+19
+00:00:42,122 --> 00:00:44,600
+never touching human validation or test data.
+
+20
+00:00:45,800 --> 00:00:46,987
+At inference time,
+
+21
+00:00:46,987 --> 00:00:49,624
+visibility gating prevents false alarms.
+
+22
+00:00:49,624 --> 00:00:52,186
+When legs are cut off within fifteen pixels
+
+23
+00:00:52,186 --> 00:00:54,748
+of the frame edge or hidden behind a bench,
+
+24
+00:00:54,748 --> 00:00:57,668
+footwear is marked not visible—never a violation.
+
+25
+00:00:57,668 --> 00:00:59,547
+Across every visible body part,
+
+26
+00:00:59,547 --> 00:01:02,153
+strict logical OR catches any missing item,
+
+27
+00:01:02,153 --> 00:01:03,305
+while a two-second,
+
+28
+00:01:03,305 --> 00:01:05,729
+seventy-five-percent sliding window cuts
+
+29
+00:01:05,729 --> 00:01:07,972
+alert storms by ninety-eight percent.
+
+30
+00:01:09,172 --> 00:01:10,806
+Privacy and speed are built
+
+31
+00:01:10,806 --> 00:01:12,439
+straight into the hot path.
+
+32
+00:01:12,439 --> 00:01:15,868
+A drop-oldest buffer feeds YOLO26s and ByteTrack,
+
+33
+00:01:15,868 --> 00:01:17,897
+assigning anonymous track IDs
+
+34
+00:01:17,897 --> 00:01:19,926
+with zero facial recognition.
+
+35
+00:01:19,926 --> 00:01:22,595
+Before a single byte hits disk or network,
+
+36
+00:01:22,595 --> 00:01:24,120
+a fifty-one-by-fifty-one
+
+37
+00:01:24,120 --> 00:01:26,090
+Gaussian blur masks every face.
+
+38
+00:01:26,090 --> 00:01:28,319
+Running on a commodity RTX 3050,
+
+39
+00:01:28,319 --> 00:01:30,270
+it reaches sixty-three point
+
+40
+00:01:30,270 --> 00:01:31,872
+five frames per second.
+
+41
+00:01:33,072 --> 00:01:35,737
+The same architecture runs either fully
+
+42
+00:01:35,737 --> 00:01:38,129
+offline on a local GPU workstation,
+
+43
+00:01:38,129 --> 00:01:40,932
+or streams from a zero-GPU lab PC over an
+
+44
+00:01:40,932 --> 00:01:43,802
+encrypted WebSocket tunnel to a cloud GPU.
+
+45
+00:01:43,802 --> 00:01:46,205
+Decoupling edge vision from alerting
+
+46
+00:01:46,205 --> 00:01:48,140
+turns raw CCTV into reliable,
+
+47
+00:01:48,140 --> 00:01:50,276
+privacy-first safety monitoring.
